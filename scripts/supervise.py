@@ -11,13 +11,14 @@ from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from skydive.server import WEB, Deck, handler
+from sensor_deck import SensorDeck
+from skydive.server import WEB, handler
 
 ROOT = Path(__file__).resolve().parents[1] / "runs"
 MOTIONS = {"grip", "arm", "jog", "travel", "neutral", "done"}
 
 
-def protected_handler(deck, port, key, viewer):
+def protected_handler(deck, port, key, viewer, max_motions=None):
     origin = f"http://127.0.0.1:{port}"
     three = Path(os.environ["G1_THREE"])
     files = {
@@ -63,7 +64,9 @@ def protected_handler(deck, port, key, viewer):
             if self.bridge() and self.path.startswith("/g1/"):
                 if self.path == "/g1/state":
                     with admission:
-                        state = dict(deck.read(), stopGeneration=generation)
+                        state = deck.public_state(generation)
+                        if max_motions is not None:
+                            state["remainingMotions"] = max(0, max_motions - state["sequence"])
                     return self.send(state)
                 if self.path.split("?", 1)[0] not in ("/g1/history", "/g1/photo", "/g1/cameras"):
                     return self.denied()
@@ -81,6 +84,11 @@ def protected_handler(deck, port, key, viewer):
                 for name in ("benchmark", "reset", "pause", "done", "record", "codeTab"):
                     page = page.replace(f'id="{name}"', f'inert id="{name}"')
                 return self.send(page.encode(), "text/html; charset=utf-8")
+            elif self.path == "/app.js":
+                js = (WEB / "app.js").read_text()
+                for expr in ("hand.force", "h.force", "s.feet[0]", "s.feet[1]"):
+                    js = js.replace(expr + ".toFixed(1)+' N'", "'unavailable'")
+                return self.send(js.encode(), "text/javascript")
             elif self.path == "/style.css":
                 css = (WEB / "style.css").read_bytes()
                 return self.send(
@@ -112,6 +120,11 @@ def protected_handler(deck, port, key, viewer):
                     elif not (
                         trusted
                         and job.get("type") in MOTIONS
+                        and (
+                            max_motions is None
+                            or deck.sequence < max_motions
+                            or job["type"] == "done"
+                        )
                         and int(self.headers["X-Sequence"]) == deck.sequence
                         and int(self.headers["X-Generation"]) == generation
                         and time.monotonic()
@@ -133,23 +146,36 @@ def protected_handler(deck, port, key, viewer):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8771)
+    parser.add_argument(
+        "--max-motions",
+        type=int,
+        help="Optional limit for one trial. Stop and Done remain available.",
+    )
     parser.add_argument("--scene", choices=("bottle", "dial", "drawer"), default="bottle")
+    parser.add_argument(
+        "--seed",
+        type=int,
+        help="Private development replay seed. Defaults to a fresh random layout.",
+    )
     opts = parser.parse_args()
     os.umask(0o077)
     port = opts.port
     if not 1024 <= port <= 65535:
         parser.error("Use a port in 1024..65535")
+    if opts.max_motions is not None and opts.max_motions < 0:
+        parser.error("Use a nonnegative motion limit")
     key, viewer = secrets.token_hex(32), secrets.token_hex(24)
     folder = ROOT / secrets.token_hex(16)
     descriptor = ROOT / f"{port}.json"
     # Bind before publishing a capability or touching any existing run.
     with ThreadingHTTPServer(("127.0.0.1", port), None) as server:
         folder.mkdir(parents=True)
+        (ROOT / "isolation-canary").write_text("private run storage")
         (folder / "benchmark.txt").write_text(opts.scene)
         print("Loading simulated G1 and SONIC-Gear…", flush=True)
-        deck = Deck(folder)
+        deck = SensorDeck(folder, opts.seed)
         deck.settings("/api/record", {"enabled": True})
-        server.RequestHandlerClass = protected_handler(deck, port, key, viewer)
+        server.RequestHandlerClass = protected_handler(deck, port, key, viewer, opts.max_motions)
         threads = [
             threading.Thread(target=fn, daemon=True)
             for fn in (deck.control_loop, deck.cameras, server.serve_forever)
@@ -159,7 +185,9 @@ def main():
         signal.signal(signal.SIGTERM, lambda *_: deck.shutdown.set())
         try:
             tmp = folder / "connect.tmp"
-            tmp.write_text(json.dumps({"key": key, "run": folder.name}))
+            tmp.write_text(
+                json.dumps({"key": key, "run": folder.name, "profile": "sensor-only-v2"})
+            )
             tmp.replace(descriptor)
             print(f"Observer + Stop only (private link) http://127.0.0.1:{port}/watch/{viewer}")
             print(f"Recording in {folder} · Control-C ends the run", flush=True)
@@ -172,6 +200,7 @@ def main():
             server.shutdown()
             for thread in threads:
                 thread.join()
+            deck.sim.b.worker.close()
             (folder / "exit.json").write_text(
                 json.dumps(
                     {

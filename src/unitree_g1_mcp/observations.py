@@ -76,6 +76,7 @@ class Recording(Reading):
 
 class State(Reading):
     sequence: int = Field(ge=0)
+    remaining_motions: int | None = Field(default=None, ge=0)
     generation: int = Field(ge=0)
     scene: Literal["bottle", "dial", "drawer"]
     sensors: Sensors
@@ -103,6 +104,7 @@ class State(Reading):
         rec = raw["recording"]
         return cls(
             sequence=raw["sequence"],
+            remaining_motions=raw.get("remainingMotions"),
             generation=raw["stopGeneration"],
             scene=raw["benchmark"],
             sensors=Sensors.read(raw),

@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import io
+import logging
 import secrets
 import sys
 from pathlib import Path
@@ -149,4 +150,5 @@ async def serve(root):
 
 
 if __name__ == "__main__":
+    logging.disable(logging.CRITICAL)
     asyncio.run(serve(Path(sys.argv[1])))

@@ -157,7 +157,7 @@ async def test_invalid_zero_backend_calls(rig, tool, args):
     ],
 )
 async def test_job_and_replay(rig, tool, args, payload):
-    assert (await invoke(rig, "get_task"))["guide_version"] == 1
+    assert (await invoke(rig, "get_task"))["guide_version"] == 2
     first = await invoke(rig, "observe")
     live = first["observation_id"]
     single = await invoke(rig, "view_camera", observation_id=live, camera="head")
@@ -309,15 +309,44 @@ async def test_claim_is_separate(rig, rec, monkeypatch):
     assert len(rig.backend.posts) == 1
 
 
+async def test_exhausted_trial_budget_leaves_stop_and_done_available(rig):
+    rig.backend.raw["remainingMotions"] = 0
+    frame = await invoke(rig, "observe")
+    assert frame["remaining_motions"] == 0
+    await invoke(
+        rig, "grip", observation_id=frame["observation_id"], **GRIP, error="motion_limit_reached"
+    )
+    assert not rig.backend.posts
+    await invoke(rig, "stop")
+    fresh = await invoke(rig, "observe")
+    assert (await invoke(rig, "done", observation_id=fresh["observation_id"]))["ended"]
+
+
+async def test_refuse_legacy_or_replaced_simulator_before_first_read(tmp_path):
+    path = tmp_path / "8771.json"
+    backend = Skydive(tmp_path, 8771, expected_run="9" * 32)
+    try:
+        descriptor = {"run": "a" * 32, "key": "3" * 64}
+        path.write_text(json.dumps(descriptor))
+        with pytest.raises(Blocked, match="unsupported_episode"):
+            backend.bind()
+        path.write_text(json.dumps({**descriptor, "profile": "sensor-only-v2"}))
+        with pytest.raises(Blocked, match="episode_changed"):
+            backend.bind()
+        assert backend.lease is None
+    finally:
+        await backend.close()
+
+
 async def test_exclusive_and_simulator_reuse(tmp_path):
     path = tmp_path / "8771.json"
     (tmp_path / ID).mkdir()
-    path.write_text(json.dumps({"run": ID, "key": "3" * 64}))
+    path.write_text(json.dumps({"profile": "sensor-only-v2", "run": ID, "key": "3" * 64}))
     a, b = Skydive(tmp_path, 8771), Skydive(tmp_path, 8771)
     a.bind()
     with pytest.raises(Blocked, match="busy"):
         b.bind()
-    path.write_text(json.dumps({"run": ID, "key": "5" * 64}))
+    path.write_text(json.dumps({"profile": "sensor-only-v2", "run": ID, "key": "5" * 64}))
     with pytest.raises(Blocked, match="episode_changed"):
         a.bind()
     await a.close()

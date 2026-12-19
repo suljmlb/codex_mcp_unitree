@@ -1,10 +1,44 @@
-# Observation boundary and transfer gaps
+# What each participant can know in v0.2
 
-## What the acting model can get from this MCP
+The rule applies to everything that chooses motion, including arm planning, balance, gripping, compensation, tracking limits, odometry, fall detection and stopping. The simulator needs the true world to generate the measurements and the physical consequences of actions. Its private evaluator can judge a claim. Neither supplies corrections to the controller.
 
-The camera names always appear in the order `head`, `left_wrist`, `right_wrist`. Each image is a decoded and freshly encoded 640 × 360 RGB JPEG. Only the camera pixels survive. The head and both wrist images share a capture time. The 29 joint angles, two jaw gaps and leg/gyro odometry come from a separate state sample. The result gives both simulated timestamps in seconds since settling and their skew. Operator goals come from a reviewed static list. The server ignores free-form console tasks, Tips, notes, command output and error messages.
+| Participant | Input and computation |
+| --- | --- |
+| Codex | Reviewed task, public instructions, head and two wrist RGB images, measured joint angles, estimated jaw openings, drifting planar odometry, timing, receipts and its current episode's sensor history. No world coordinates, 3D viewer, depth, masks, landmarks, notes, score, object lookup or grasp flag. |
+| System 0 | A command and 68 noisy measurements per sample. Known robot dimensions, nominal inertias, joint limits, controller parameters and pretrained SONIC-Gear weights. No camera, arena, seed, object, task, score, contact messages, perfect floating base or simulator orientation. |
+| Trusted simulator | Sets up the initial stance, integrates dynamics, applies bounded actuator commands, simulates sensors and renders images. It owns the object poses, collisions, contact forces, camera transforms, random seed and evaluator. These stay here. |
+| Trusted bridge and operator | The bridge checks permissions, frame age, generation, sequence and recording health. The operator controls setup, sees private evidence and can interrupt motion. Keep the observer link, operator desktop, reference material and logs outside acting sessions. |
 
-History searches only the public projection of current-episode rows. Private notes cannot be inferred through the number of search hits. Rows have random session-local handles. Their photographs and measurements are historical and cannot authorize actions. There is no cross-episode memory, annotation, raw HTTP, arbitrary path, Python, cell, global pose, force, task selection, reset, pause, recording management or score tool. Done acknowledges the claim and clip status. Only the operator can see the verdict.
+## Inside System 0
+
+[The worker](../scripts/system0.py) runs in a separate macOS process with Python isolated mode. The staged directory has four files, consisting of the controller, the Balance and Walk ONNX networks and an XML robot mechanism from a separate fixed source. Its tree includes joints and inertias. It has no scene, contacts, geometry, actuators, sensors or cameras. MuJoCo evaluates kinematics, Jacobians and unloaded static gravity on this local model. It never steps the simulated room.
+
+[The sensor emulator](../scripts/plant.py) sends one little-endian 284-byte packet every 2 ms of simulated time. Four bytes select operation, side or joint, axis and coordinate frame. A double gives the requested amount. The remaining 68 single-precision values follow this order.
+
+| Channel | Count | Fixed bias σ | Sample noise σ | Quantization step |
+| --- | ---: | ---: | ---: | ---: |
+| Body angles in rad | 29 | 0.00045 | 0.00009 | 0.0001 |
+| Body angular rates in rad/s | 29 | 0 | 0.004 | 0.001 |
+| Pelvis gyro in rad/s | 3 | 0.00035 | 0.002 | 0.0001 |
+| Accelerometer in m/s² | 3 | 0.028 | 0.08 | 0.01 |
+| Gripper motor equivalent in m | 2 | 0.00012 | 0.00006 | 0.0001 |
+| Gripper rate in m/s | 2 | 0 | 0.0008 | 0.0005 |
+
+These are engineering assumptions. They have no calibration against your robot. Independent Gaussian biases are sampled once per run. White noise is drawn before rounding. The first sample initializes the delay buffer. Later measurements are delayed by one 2 ms tick. State timestamps label the publication tick. Encoder values at publication typically represent about 4 ms earlier, including the final integration step.
+
+The controller runs feedback at 500 Hz and evaluates one SONIC-Gear network at 50 Hz using six observations of 86 features. It commands 12 leg and three waist joints. Local arm inverse kinematics and servo loops command the other 14 body joints. The worker returns 29 motor torques, two jaw efforts, estimated pose and status. A broken or delayed reply latches a fault. The simulator never switches to the original controller.
+
+* Both soles are assumed level at startup. Gyro integration and a slow accelerometer correction estimate attitude. Weighted sole motion estimates travel without a contact switch. Odometry is zeroed after settling. Heading drifts. Foot slip, slopes, non-level starts and acceleration can corrupt these estimates.
+* The wrist pose comes from measured angles and the estimated body frame. Arm feedback uses tracking error. Walking uses estimated distance and heading. The fall check uses estimated tilt and height. Collisions influence encoder and inertial readings through physics. No contact solver value, impact identity, exact displacement or external pose correction is read by the worker.
+* Each simulated gripper has two slides. Their mean models one motor encoder per side. That estimate drives both fingers together. The public opening is a rounded conversion of that one noisy coordinate to 6–95 mm. A small opening cannot confirm that the robot holds anything. The mapping, gearing, compliance and rate need validation.
+
+Unitree's G1 code demonstrates joint position and rate feedback. Its inertial message includes a gyroscope and accelerometer. The gripper service provides motor feedback. Sensor types alone cannot establish the accuracy, axes, latency, sampling frequency or firmware on a particular build. [G1 example](https://github.com/unitreerobotics/unitree_sdk2/blob/main/example/g1/low_level/g1_ankle_swing_example.cpp) · [IMU message](https://github.com/unitreerobotics/unitree_sdk2/blob/main/include/unitree/idl/hg/IMUState_.hpp) · [Dex1-1 service](https://github.com/unitreerobotics/dex1_1_service/blob/main/main.cpp) · [G1 variants](https://www.unitree.com/g1/)
+
+## Images and tasks
+
+[The renderer](../scripts/sensor_deck.py) uses the private world to expose three onboard RGB views at one capture time. Live and historical images are 640 × 360 with Gaussian blur, pixel noise, JPEG compression and at least 65 ms of wall-clock delay from the simulation snapshot to publication. Live and historical images are decoded and re-encoded at the bridge to strip metadata. History uses measured movement thresholds and random handles. Public searches run on projected fields only. The operator's 3D robot drawing uses encoder and pose estimates.
+
+[The world builder](../scripts/world.py) varies placement, starting position and heading, lighting, camera mounting, field of view, mass and friction. Bottle size and trim and dial damping also vary. The private layout, motor noise and image noise use independent random streams. The coffee fixture is excluded because its lamp gives away an evaluator flag. The other three tasks share a kitchen. Randomized layouts are development cases. Reachability across all seeds and generalization to new environments are unverified.
 
 ## Action contract
 
@@ -15,25 +49,14 @@ History searches only the public projection of current-episode rows. Private not
 5. A lost reply, cancellation during execution or ambiguous completion blocks further motion in that session. The bridge attempts an interrupt on uncertain movement. A post-motion camera failure preserves the receipt. Inspect it and observe again. Session restart generates new handles and never replays a command. If a process dies abruptly, an admitted action may still finish. The operator must reconcile an uncertain run before reconnecting. The simulator keeps balancing during delays and finalizes its own recording on Done or normal operator shutdown.
 6. Done closes the action channel and waits up to 12 s for recording finalization. A missing or failed recording is separate from the private verdict. The total tool deadline is 48 s. A run with no executed movement can have an empty recording.
 
-## Simulator assumptions
+## Local isolation
 
-| Channel | Current implementation and remaining work |
-| --- | --- |
-| Vision | Synthetic RGB from fixed onboard cameras. No depth, segmentation, raycasts, overhead frames or projection aids. Calibrate physical mounts, intrinsics, image orientation, distortion, motion blur, exposure, occlusion, compression, delay and clock alignment. |
-| Joint and jaw sensing | Ideal simulated positions rounded to 0.001° and a closure-derived gap rounded to mm. Validate actual encoders, gripper variant, gap calibration, noise, compliance and backlash. No physical tactile signal has been established. |
-| Base estimate | Only the leg encoder and gyro estimator is shown. It starts from flat soles and known leg kinematics and can drift. There is no privileged localization correction in that report. Verify startup conditions, mounting, gyro bias and slip on hardware. |
-| System 0 | The existing 50 Hz SONIC-Gear Balance/Walk ONNX policies control 15 lower-body and waist joints under 500 Hz MuJoCo dynamics. Local arm IK, PD, gravity compensation and Dex1 actuation are separate. The policy and servo can use ideal simulated orientation, base pose and yaw. A future real controller must provide validated equivalents. |
-| Manipulation | The upstream arm primitive uses simulated wrist pose, pelvis yaw and solver contact forces for tracking, sag compensation and early exits. Grip uses a fixed internal console action. Force, contact identity and actual wrist displacement never reach Codex as fields. Duration and observed movement can still reflect those dependencies. |
-| Travel and faults | The upstream travel servo uses simulated pelvis position and yaw internally. The controller uses simulated fall and tracking checks. Errors become coarse codes. These behaviors can indirectly influence the trajectory and action timing. |
-| Tasks | Three reviewed, fixed layouts are enabled. The coffee scene is excluded because its lamp encodes an evaluator flag in RGB. The remaining layouts are familiar development fixtures. Novel layouts, feasibility checks, held-out seeds, physical indicators and object variability require separate validation. |
-| Timing, Stop and Done | The simulator can freeze time after Done. A physical robot cannot. Neither Stop nor Done has hardware safety authority. The clip drops idle frames. Use the private timeline when measuring elapsed time. |
+The worker lacks network access, gets a minimal environment, and cannot read project or run contents through the tested paths. Its Python runtime and shared libraries remain trusted. The CLI runs from a temporary directory. Only the CLI, its packaged code-mode helper and the Unix-socket client can execute under the actor profile. The actor cannot connect to the simulator's TCP port or read the project and run canaries. The relay owns the capability, locks one run and starts a separate trusted MCP process. The launcher verifies denials and fails closed if the Mac sandbox is unavailable. The developer trial uses the installed CLI login and installation identifier. The user configuration, prior conversations and project remain hidden. The interactive pilot starts with a new profile and requires device sign-in.
 
-## Scope of isolation
+The CLI can still offer built-in utilities including code execution in its JS runtime, patch, clock and collaboration tools. The operating system restricts their local access. Outbound HTTPS and DNS are allowed for login and model traffic. This shared Mac setup does not establish a malicious-client security boundary, eliminate timing channels, audit remote account context or provide the isolation of a separate locked-down host. Normal desktop MCP registration does not apply the actor sandbox. An evaluation requiring stronger guarantees needs independent host and egress controls.
 
-The supervisor, adapter, local user, operator browser and audit store are trusted. The loopback listener requires separate bridge and viewer capabilities. The launcher reduces unrelated tools and verifies named MCP registrations for the interactive session. An OS process with the operator's privileges can still read files, attach to other services or change the client. The viewer has private telemetry. A Codex profile may supply context, system tools, chat history or external capabilities. The logs show MCP traffic only. No claim of blind evaluation follows from them.
+## Simulation and hardware
 
-For a measured trial, keep the simulator, controller, source, developer evidence, operator interface, credentials and scorer outside the actor's environment. Use an independent restricted gateway and a separate locked-down actor with only the approved tools. Deny general network, shell, file access, browser, clipboard, other connectors and prior memory. Verify denial with harmless private canaries and a decoy endpoint. Freeze model, schemas, goal, layout, controller and budgets. Include failed and aborted attempts and compare claims with independent outcomes. The current local process arrangement does not implement that infrastructure.
+The sensor path is testable without hardware. It remains an approximation. The cameras include two wrist mounts assumed in the proposed build. Motor behavior, noise, drift, delays, contact friction, compliance, dropped samples, lighting and gripper geometry have no matched physical measurements yet. The control clocks advance synchronously with physics. The simulator can slow down and freezes after Done. The physical robot cannot rely on those behaviors.
 
-## Hardware boundary
-
-No device SDK is linked. The [backend protocol](../src/unitree_g1_mcp/backend.py) is a starting point for replay and adapter work. It currently assumes a simulator episode, its lifecycle and its command vocabulary. Do not point the HTTP client at a physical robot. First validate timestamped sensor replay, then supervised read-only sensing. Physical control would require separate engineering and authorization, including locally enforced command expiry, balance, force and collision limits, arbitration, communication-loss behavior, an independent stop and a hardware-specific risk assessment. This version has no mechanism for Codex to enable hardware.
+There is no hardware adapter or hardware enable command. A physical comparison would require a matching instrumented robot, calibrated mounts and motor feedback, timestamped replay, independent measurements of error, and paired trials on unseen scenes. A physical controller also needs its own verified command limits, communication-loss response, collision protection and independent stop. The simulator's Stop is a command interrupt only. A simulated result supplies no measured real-world success probability.

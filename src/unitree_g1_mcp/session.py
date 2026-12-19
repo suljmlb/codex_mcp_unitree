@@ -124,6 +124,11 @@ class Session:
             observation_id=frame.id,
             image_time_s=frame.stamp,
             skew_s=round(s.sensors.state_time_s - frame.stamp, 4),
+            **(
+                {"remaining_motions": s.remaining_motions}
+                if s.remaining_motions is not None
+                else {}
+            ),
             **s.sensors.model_dump(),
             busy=False,
             ended=False,
@@ -202,6 +207,8 @@ class Session:
         if time.monotonic() - old.delivered > TOKEN_LIFETIME:
             raise Blocked("stale_observation")
         state = await self.state()
+        if name != "done" and state.remaining_motions == 0:
+            raise Blocked("motion_limit_reached")
         if (state.sequence, state.generation) != (old.state.sequence, old.state.generation):
             raise Blocked("stale_observation")
         fresh = await self.capture(state, after=old.stamp)
@@ -301,7 +308,7 @@ class Session:
                 state = await self.state()
                 return dict(
                     task=TASKS[state.scene],
-                    guide_version=1,
+                    guide_version=2,
                     guide=GUIDE,
                     actions=self.tools,
                     ended=state.ended,

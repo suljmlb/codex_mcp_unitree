@@ -31,8 +31,9 @@ def unique(pairs):
 
 
 class Skydive:
-    def __init__(self, root: Path, port: int):
+    def __init__(self, root: Path, port: int, *, expected_run: str | None = None):
         self.root = root
+        self.expected_run = expected_run
         self.descriptor = root / f"{port}.json"
         self.identity = None
         self.lease = None
@@ -48,6 +49,10 @@ class Skydive:
     def bind(self):
         try:
             identity = json.loads(self.descriptor.read_bytes(), object_pairs_hook=unique)
+            if not isinstance(identity, dict) or identity.get("profile") != "sensor-only-v2":
+                raise Blocked("unsupported_episode")
+            if self.expected_run is not None and self.expected_run != identity["run"]:
+                raise Blocked("episode_changed")
             if self.identity and self.identity != identity:
                 raise Blocked("episode_changed")
             if not self.identity:

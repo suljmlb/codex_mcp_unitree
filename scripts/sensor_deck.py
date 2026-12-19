@@ -1,0 +1,224 @@
+"""Operator console and render boundary for the v0.2 plant."""
+
+import base64
+import json
+import queue
+import threading
+import time
+
+import cv2
+import mujoco as mj
+import numpy as np
+from g1_demo.mac.support import visual_option
+from plant import Plant
+from skydive.episode import Episode, Movie
+from skydive.render import robot_geometry
+from skydive.server import Deck, Stopped
+from world import streams
+
+CAMERAS = {"head": "ego", "left_wrist": "left_wrist_rgb", "right_wrist": "right_wrist_rgb"}
+
+
+class Observer:
+    """Reconstruct the spectator mesh from the same measured joints. No contact gauges."""
+
+    def __init__(self, b):
+        self.b = b
+        self.model = m = b.model
+        self.viewer = mj.MjData(m)
+        self.visuals = np.flatnonzero(
+            (m.body_rootid[m.geom_bodyid] == m.body("pelvis").id)
+            & (m.geom_group == 1)
+            & (m.geom_type == mj.mjtGeom.mjGEOM_MESH)
+        )
+
+    def snapshot(self):
+        b, d, m = self.b, self.viewer, self.model
+        state = b.snapshot()
+        root = m.joint("pelvis").qposadr[0]
+        height = float(b.estimate[3])
+        d.qpos[root : root + 7] = [0, 0, height, *b.estimate[4:]]
+        d.qpos[b.sensors.addr] = b.reading[:29]
+        d.qpos[b.sensors.hand_q] = b.reading[64:66, None]
+        mj.mj_kinematics(m, d)
+        for geom in self.visuals:
+            mj.mj_local2Global(
+                d,
+                d.geom_xpos[geom],
+                d.geom_xmat[geom],
+                m.geom_pos[geom],
+                m.geom_quat[geom],
+                int(m.geom_bodyid[geom]),
+                int(m.geom_sameframe[geom]),
+            )
+        pose = np.hstack([d.geom_xpos[self.visuals], d.geom_xmat[self.visuals]])
+        return dict(
+            **state,
+            pose=pose.round(6).tolist(),
+            pelvis=[0, 0, height],
+            trim=dict.fromkeys(state["angles"], 0),
+        )
+
+    def hold(self):
+        self.b.stopping = True
+
+
+def expose(rgb, rng):
+    # This is an optical sensor model, applied before any live, stored or video output.
+    rgb = cv2.GaussianBlur(rgb, (3, 3), 0.65)
+    noise = rng.normal(0, 2.2, rgb.shape).astype(np.int16)
+    return np.clip(rgb.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+
+
+class SensorDeck(Deck):
+    """Reuse event handling, pacing and episode storage, never the legacy robot controller."""
+
+    def __init__(self, storage, seed=None):
+        self.memory = Episode(storage)
+        seed, (layout, sensors, self.optics) = streams(seed)
+        (storage / "private.json").write_text(
+            json.dumps({"version": "0.2.0", "seed": seed, "scene": self.memory.benchmark})
+        )
+        self.sim = Observer(Plant(self.memory.benchmark, layout, sensors))
+        self.geometry = robot_geometry(self.sim)
+        self.shutdown = threading.Event()
+        self.interrupt = threading.Event()
+        self.lock = threading.Lock()
+        self.jobs = queue.Queue(maxsize=1)
+        self.busy = self.paused = False
+        self.action = self.active = self.last_command = None
+        self.fault = self.camera_error = ""
+        self.episode = 1
+        self.sequence = 0
+        self.frame = self.rgb = None
+        self.viewer = self.deadline = time.monotonic()
+        self.result = dict(status="ready", message="Ready", output=[])
+        self.sim.b.on_step = self.tick
+        self.publish()
+
+    def publish(self, final=False):
+        state = self.sim.snapshot()
+        frame = (self.episode, state["time"], self.sim.b.data.qpos.copy(), time.monotonic())
+        with self.lock:
+            self.state, self.frame = state, frame
+            if not self.camera_error and not self.shutdown.is_set():
+                self.memory.sample(frame, state, self.action, final)
+
+    def public_state(self, generation):
+        # Only the observer endpoint can access a mesh or the private verdict.
+        s = self.read()
+        rec = s["recording"]
+        return dict(
+            {
+                k: s[k]
+                for k in (
+                    "episode",
+                    "sequence",
+                    "busy",
+                    "paused",
+                    "active",
+                    "lastCommand",
+                    "fallen",
+                    "time",
+                    "angles",
+                    "odometry",
+                    "hands",
+                    "benchmark",
+                )
+            },
+            fault="fault" if s["fault"] else "",
+            cameraError="fault" if s["cameraError"] else "",
+            historyError="fault" if s["historyError"] else "",
+            result={"status": s["result"]["status"]},
+            stopGeneration=generation,
+            completion={"declaredDone": True} if s["completion"] else None,
+            recording={"status": rec["status"], "frames": rec["frames"]},
+        )
+
+    def execute(self, job, output):
+        if job["type"] == "done":
+            verdict = self.sim.b.evaluator.result(self.sim.b.data)
+            with self.lock:
+                self.memory.complete(self.sim.snapshot(), verdict)
+                self.paused = True
+            return "Episode ended"
+        try:
+            return self.sim.b.execute(job)
+        except Stopped:
+            self.sim.hold()
+            raise
+
+    def cameras(self):
+        try:
+            with mj.Renderer(self.sim.model, height=360, width=640) as renderer:
+                renderer.disable_depth_rendering()
+                renderer.disable_segmentation_rendering()
+                self.render_loop(renderer)
+        except Exception:
+            with self.lock:
+                self.camera_error = "Camera unavailable"
+                movie = self.memory.movie
+            if movie and movie.status in ("recording", "saving"):
+                movie.finish("Camera unavailable")
+            raise
+
+    def render_loop(self, renderer):
+        options = visual_option()
+        m = self.sim.model
+        copy = mj.MjData(m)
+        pending = self.memory.pending
+        last = None
+        next_live = 0.0
+        while True:
+            try:
+                item = pending.get(timeout=0.012)
+            except queue.Empty:
+                if self.shutdown.is_set():
+                    with self.lock:
+                        self.memory.record(False, None)
+                    if pending.empty():
+                        break
+                    continue
+                item = None
+            if isinstance(item, Movie):
+                item.finish()
+                continue
+            now = time.monotonic()
+            frame = item.frame if item else self.frame
+            if not item and (
+                frame is last or now < next_live or (self.rgb and now - self.viewer > 2)
+            ):
+                continue
+            last = frame
+            episode, stamp, qpos, captured = frame
+            copy.qpos[:] = qpos
+            mj.mj_forward(m, copy)
+            views = {}
+            for key, camera in CAMERAS.items():
+                renderer.update_scene(copy, camera=camera, scene_option=options)
+                views[key] = expose(renderer.render(), self.optics)
+            if item and item.movie:
+                try:
+                    item.movie.append(views, stamp)
+                except Exception:
+                    item.movie.finish("Video encoder failed")
+            live = not self.rgb or now - self.viewer <= 2
+            if not live and not (item and item.entry):
+                continue
+            images = {}
+            for key, rgb in views.items():
+                ok, data = cv2.imencode(".jpg", rgb[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 87])
+                if not ok:
+                    raise RuntimeError("JPEG encoding failed")
+                images[key] = data.tobytes()
+            # Minimum exposure-to-delivery delay. Keep all three on a single timestamp.
+            self.shutdown.wait(max(0.0, captured + 0.065 - time.monotonic()))
+            if item and item.entry:
+                try:
+                    item.history.save(item.entry, images)
+                except OSError:
+                    item.history.error = "History unavailable"
+            if live:
+                encoded = {k: base64.b64encode(v).decode("ascii") for k, v in images.items()}
+                self.rgb = json.dumps(dict(episode=episode, time=stamp, images=encoded)).encode()
+                next_live = now + 0.095

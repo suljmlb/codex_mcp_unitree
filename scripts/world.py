@@ -1,0 +1,126 @@
+"""Trusted setup only. Produce independent sensor, scene and optics variation."""
+
+import math
+import secrets
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+import numpy as np
+from g1_demo.mac import scene
+from g1_demo.mac.environments import catalog
+from scipy.spatial.transform import Rotation
+from skydive.fixtures import add_dial, add_drawer
+from skydive.kitchen import add_bottle
+
+
+def nominal_robot():
+    """Use a different, fixed source for calibration. Strip everything except the mechanism."""
+    pelvis = ET.parse(scene.DEFAULT_SCENE).find(".//body[@name='pelvis']")
+    root = ET.fromstring('<mujoco><compiler angle="radian"/><worldbody/></mujoco>')
+    for body in pelvis.iter("body"):
+        body.attrib.pop("childclass", None)
+        for child in list(body):
+            if child.tag not in {"body", "joint", "freejoint", "inertial"}:
+                body.remove(child)
+    pelvis.set("pos", "0 0 0")
+    root.find("worldbody").append(pelvis)
+    return ET.tostring(root)
+
+
+def streams(seed=None):
+    if seed is None:
+        seed = secrets.randbits(128)
+    return seed, [np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(3)]
+
+
+def string(v):
+    return " ".join(f"{x:.9g}" for x in v)
+
+
+def shift(world, name, x, y):
+    body = world.find(f"body[@name='{name}']")
+    body.set("pos", string(np.fromstring(body.get("pos"), sep=" ") + [x, y, 0]))
+    return body
+
+
+def scene_tree(task, rng):
+    rooms = catalog()
+    source = rooms["countertop-transfer-seed0"].scene
+    root = ET.parse(source).getroot()
+    for k in ("meshdir", "texturedir"):
+        compiler = root.find("compiler")
+        compiler.set(k, str(source.parent / compiler.get(k, ".")))
+    world = root.find("worldbody")
+    world.remove(world.find("body[@name='transfer_block']"))
+    mat = world.find("body[@name='transfer_mat']")
+    if task == "bottle":
+        add_bottle(root, world)
+        # The mat and container have disjoint initial footprints on the island.
+        mat.set("pos", string([rng.uniform(2.63, 2.81), rng.uniform(-2.36, -2.26), 0.922]))
+        bottle = shift(world, "bottle", rng.uniform(-0.055, 0.05), rng.uniform(-0.066, 0.027))
+        root.find(".//material[@name='tangerine']").set(
+            "rgba", string([0.96, rng.uniform(0.18, 0.57), 0.06, 1])
+        )
+        # Vary vessel diameter while keeping its visual and collision parts aligned.
+        scale = rng.uniform(0.89, 1.11)
+        for geom in bottle.findall("geom[@type='cylinder']"):
+            size = np.fromstring(geom.get("size"), sep=" ")
+            geom.set("size", string([size[0] * scale, size[1]]))
+        root.find(".//mesh[@name='bottle_taper']").set("scale", string([scale, scale, 1]))
+        obj = bottle.find("geom[@name='bottle_barrel']")
+    elif task == "drawer":
+        world.remove(mat)
+        add_drawer(world, rooms["drawer-opening-seed0"].scene)
+        shift(world, "practice_drawer_cabinet", rng.uniform(-0.02, 0.04), rng.uniform(-0.03, 0.015))
+        obj = shift(world, "tin", rng.uniform(-0.05, 0.012), rng.uniform(-0.075, 0.025)).find(
+            "geom"
+        )
+    elif task == "dial":
+        world.remove(mat)
+        add_dial(world)
+        shift(world, "dial_unit", rng.uniform(-0.055, 0.16), rng.uniform(-0.06, 0.01))
+        obj = world.find(".//geom[@name='dial_grip']")
+        world.find(".//joint[@name='dial_angle']").set("damping", str(rng.uniform(0.009, 0.022)))
+    else:
+        raise ValueError("Unsupported fixture")
+    obj.set("friction", string([rng.uniform(0.75, 1.35), 0.008, 0.0003]))
+    obj.set("mass", str(float(obj.get("mass")) * rng.uniform(0.78, 1.24)))
+    for light in world.iter("light"):
+        light.set("diffuse", string(rng.uniform(0.18, 0.46, 3)))
+        light.set("ambient", string(rng.uniform(0.2, 0.36, 3)))
+        light.set("dir", string([*rng.uniform(-0.35, 0.35, 2), -1]))
+    for camera in world.iter("camera"):
+        if camera.get("name") not in ("ego", "left_wrist_rgb", "right_wrist_rgb"):
+            continue
+        camera.set(
+            "pos", string(np.fromstring(camera.get("pos"), sep=" ") + rng.normal(0, 0.002, 3))
+        )
+        camera.set("fovy", str(float(camera.get("fovy")) + rng.uniform(-1.5, 1.5)))
+        pose = Rotation.from_rotvec(rng.normal(0, 0.012, 3))
+        camera.set(
+            "xyaxes",
+            string(pose.apply(np.fromstring(camera.get("xyaxes"), sep=" ").reshape(2, 3)).ravel()),
+        )
+    # No pose or orientation sensors exist in this plant.
+    sensors = root.find("sensor")
+    sensors.clear()
+    for kind in ("gyro", "accelerometer"):
+        ET.SubElement(sensors, kind, name=kind, site="imu_in_pelvis")
+    return root
+
+
+def load(task, rng):
+    root = scene_tree(task, rng)
+    with TemporaryDirectory() as tmp:
+        filename = Path(tmp) / "world.xml"
+        ET.ElementTree(root).write(filename)
+        model = scene.load(filename)
+    model.vis.quality.offsamples = 2
+    spawn = (
+        2.703 + rng.uniform(-0.025, 0.025),
+        -1.811 + rng.uniform(0.0, 0.018),
+        -math.pi / 2 + rng.uniform(-0.06, 0.06),
+        0.0,
+    )
+    return model, spawn

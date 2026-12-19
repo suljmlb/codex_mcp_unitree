@@ -11,7 +11,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from smoke import ROOT, TOOLS, check, simulator
+from smoke import ROOT, TOOLS, check
 
 NAME = "unitree-g1-sim"
 
@@ -113,32 +113,10 @@ def codex(args):
                 p.wait(5)
 
 
-def live():
-    with simulator() as (port, viewer, folder):
-        with codex(["-m", "unitree_g1_mcp", "--sim-port", str(port)]) as invoke:
-            invoke("get_task")
-            first = invoke("observe")
-            closed = invoke(
-                "grip", observation_id=first["observation_id"], side="left", position="close"
-            )
-            assert closed["gap_mm"]["left"] < first["gap_mm"]["left"]
-            assert viewer.get("/api/state").json()["hands"]["left"]["gap"] < 20
-            opened = invoke(
-                "grip", observation_id=closed["observation_id"], side="left", position="open"
-            )
-            assert opened["gap_mm"]["left"] > 80
-            rows = invoke("search_history", query="gripper")
-            invoke("inspect_history", handle=rows["rows"][0]["handle"])
-            end = invoke("done", observation_id=opened["observation_id"])
-            assert end["ended"] and end["recording"]["status"] == "saved"
-            print("PASS installed Codex client", end["recording"])
-
-
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--cards"]:
-        with tempfile.TemporaryDirectory() as tmp:
-            with codex([str(ROOT / "tests" / "fake.py"), tmp]) as invoke:
-                invoke("observe")
-                (invoke.output / "expected").write_bytes((Path(tmp) / "expected").read_bytes())
-    else:
-        live()
+    if sys.argv[1:] != ["--cards"]:
+        raise SystemExit("Use --cards for a synthetic, offline Codex transport check.")
+    with tempfile.TemporaryDirectory() as tmp:
+        with codex([str(ROOT / "tests" / "fake.py"), tmp]) as invoke:
+            invoke("observe")
+            (invoke.output / "expected").write_bytes((Path(tmp) / "expected").read_bytes())

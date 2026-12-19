@@ -14,7 +14,7 @@ from .session import Session, token
 
 
 async def serve(port: int, root: Path, sensors_only=False):
-    backend = Skydive(root, port)
+    backend = Skydive(root, port, expected_run=os.environ.get("G1_PRIVATE_RUN"))
     audit = Audit(root / "audit" / token())
     session = Session(backend, audit, sensors_only=sensors_only)
     app = build(session)

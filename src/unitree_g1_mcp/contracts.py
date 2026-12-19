@@ -106,8 +106,9 @@ INSTRUCTIONS = (
     "Use stop to interrupt. Never repeat an uncertain action. Done ends the episode."
 )
 GUIDE = (
-    "Head and two wrist RGB cameras, 29 joint angles in degrees, jaw gaps in mm and drifting "
-    "leg encoder/gyro odometry only. Odometry starts at zero, +x forward, +y left in metres, "
+    "Three delayed, noisy RGB cameras (head and two wrists), 29 joint encoders in degrees, "
+    "motor-based jaw gap estimates in mm and drifting leg/IMU odometry. No force or grasp sensor. "
+    "Odometry starts at zero, +x forward, +y left in metres, "
     "positive heading left in degrees. Images share one time. State is sampled separately. "
     "Use small steps and inspect the returned views. A completed command can undershoot, hit "
     "an obstacle or slip. A smaller gap does not prove a grasp. Balance and gravity continue "
@@ -160,7 +161,7 @@ TOOLS = {
     ),
     "inspect_history": (
         Inspect,
-        "Open one historical handle with synchronized readings and three RGB photos. Cannot authorize motion.",
+        "Open one historical handle with readings and three RGB photos from that checkpoint. Cannot authorize motion.",
     ),
     "done": (
         Live,

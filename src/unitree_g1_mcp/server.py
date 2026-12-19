@@ -27,6 +27,7 @@ ERRORS = {
     "unknown_handle",
     "simulator_unavailable",
     "unsupported_episode",
+    "motion_limit_reached",
     "stop_unconfirmed",
     "invalid_arguments",
     "unavailable",
@@ -118,7 +119,7 @@ def build(session):
         if set(session.tools) == READS
         else INSTRUCTIONS
     )
-    app = Server("unitree-g1-sim", version="0.1.0", instructions=instructions)
+    app = Server("unitree-g1-sim", version="0.2.0", instructions=instructions)
     tools = [tool for tool in catalog() if tool.name in session.tools]
     try:
         session.audit.write(

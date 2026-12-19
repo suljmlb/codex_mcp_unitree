@@ -4,20 +4,24 @@ import base64
 import io
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from actor import ROOT, command
+from actor import ROOT, interactive_command, trial_command
+from isolation import actor_profile, relay_stream
 from PIL import Image
+from trial import account_profile
 
-from unitree_g1_mcp.contracts import CAMERAS
+from unitree_g1_mcp.contracts import CAMERAS, TOOLS
 
 
 def run():
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir="/private/tmp") as tmp:
         tmp = Path(tmp).resolve()
         seen = []
 
@@ -45,6 +49,34 @@ def run():
                         "content": [{"type": "output_text", "text": "ok"}],
                     }
                 )
+                if len(seen) == 2:
+                    [blocks] = [
+                        i["output"] for i in seen[1]["input"] if i["type"] == "function_call_output"
+                    ]
+                    live = json.loads(
+                        next(b["text"] for b in blocks if b.get("text", "").startswith("{"))
+                    )
+                    item = dict(
+                        id="fc_2",
+                        type="function_call",
+                        namespace="mcp__unitree_g1_sim",
+                        name="grip",
+                        call_id="call_2",
+                        arguments=json.dumps(
+                            dict(
+                                observation_id=live["observation_id"], side="left", position="close"
+                            )
+                        ),
+                    )
+                if len(seen) == 3:
+                    item = dict(
+                        id="ct_3",
+                        type="custom_tool_call",
+                        namespace="functions",
+                        name="exec",
+                        call_id="call_3",
+                        input="text(ALL_TOOLS.map(t=>t.name))",
+                    )
                 response = {"id": "resp_" + str(len(seen)), "status": "completed", "output": [item]}
                 events = [
                     {
@@ -65,7 +97,37 @@ def run():
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Stub) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            args = command([str(ROOT / "tests" / "fake.py"), str(tmp)])
+            # Offline only. The CLI receives an empty home, a synthetic MCP,
+            # and a network policy permitting just this test double and Unix socket.
+            actor = tmp / "empty-home"
+            actor.mkdir(mode=0o700)
+            profile = actor / "profile"
+            profile.mkdir(mode=0o700)
+            (actor / "tmp").mkdir(mode=0o700)
+            env = {
+                "PATH": "/usr/bin:/bin:/usr/sbin",
+                "HOME": str(actor),
+                "CODEX_HOME": str(profile),
+                "TMPDIR": str(actor / "tmp"),
+            }
+            cli = shutil.which("codex")
+            policy = actor_profile(actor, cli).replace(
+                'remote tcp "*:443"', f'remote tcp "localhost:{server.server_port}"'
+            )
+            assert "*:443" not in policy
+            prefix = ["/usr/bin/sandbox-exec", "-p", policy, cli]
+            address = actor / "mcp.sock"
+            relay = ["-U", str(address)]
+            interactive_command(relay, actor, env, prefix)  # registration check only
+            blank = tmp / "empty-restricted"
+            blank.mkdir()
+            env["CODEX_HOME"] = str(blank)
+            prefix[2] = account_profile(actor, cli, blank).replace(
+                'remote tcp "*:443"', f'remote tcp "localhost:{server.server_port}"'
+            )
+            assert "*:443" not in prefix[2]
+            (blank / "installation_id").write_text("ec52e2cc-a603-4546-92c5-343a09ff3e91")
+            args = trial_command(relay)
             base = f"http://127.0.0.1:{server.server_port}/v1"
             args.extend(
                 [
@@ -79,21 +141,38 @@ def run():
                     'model_providers.stub.wire_api="responses"',
                     "-c",
                     "features.enable_request_compression=false",
-                    "Observe the robot.",
+                    "Observe a synthetic test card and close the fake gripper.",
                 ]
             )
-            result = subprocess.run(
-                args,
-                cwd=tmp,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=40,
-                env={"PATH": os.environ["PATH"], "HOME": str(tmp), "CODEX_HOME": str(tmp)},
-            )
+            fake = [sys.executable, str(ROOT / "tests" / "fake.py"), str(tmp)]
+            with relay_stream(address, fake, os.environ.copy()):
+                result = subprocess.run(
+                    [*prefix, *args[1:]],
+                    cwd=actor,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    timeout=40,
+                    env=env,
+                )
+            assert (blank / "installation_id").read_text() == "ec52e2cc-a603-4546-92c5-343a09ff3e91"
             server.shutdown()
-            if result.returncode or len(seen) != 2:
-                raise RuntimeError("Codex did not deliver a tool result")
-        [blocks] = [i["output"] for i in seen[-1]["input"] if i["type"] == "function_call_output"]
+            if result.returncode or len(seen) != 4:
+                raise RuntimeError(
+                    "Offline Codex failure " + result.stderr.decode(errors="replace")[-1500:]
+                )
+        # A raw MCP call can succeed even when the CLI's discovery helper
+        # cannot start. Check the list available to the acting model as well.
+        result = seen[-1]["input"][-1]
+        assert result["type"] == "custom_tool_call_output"
+        visible = set(json.loads(result["output"][-1]["text"]))
+        public = {"mcp__unitree_g1_sim__" + name for name in TOOLS}
+        assert {key for key in visible if key.startswith("mcp__")} == public
+        assert not {"exec_command", "write_stdin", "view_image", "web_search"} & visible
+        print("PASS model-side discovery of", len(public), "G1 tools")
+        assert str(ROOT) not in str(seen)
+        [blocks] = [i["output"] for i in seen[1]["input"] if i["type"] == "function_call_output"]
+        grip = [i["output"] for i in seen[2]["input"] if i["type"] == "function_call_output"][-1]
+        assert "measured_gap_mm" in str(grip), str(grip)[:180]
         assert "CANARY_private" not in str(seen)
         indexes = [i for i, b in enumerate(blocks) if b["type"] == "input_image"]
         assert len(indexes) == 3

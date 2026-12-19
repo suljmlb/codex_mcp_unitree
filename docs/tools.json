@@ -391,7 +391,7 @@
   },
   {
     "name": "inspect_history",
-    "description": "Open one historical handle with synchronized readings and three RGB photos. Cannot authorize motion.",
+    "description": "Open one historical handle with readings and three RGB photos from that checkpoint. Cannot authorize motion.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -1,81 +1,71 @@
-# Unitree G1 MCP • simulation v0.1
+# Unitree G1 MCP · simulation v0.2
 
-Control one free-standing simulated G1 from Codex. Skydive runs the existing SONIC-Gear Balance and Walk policies. The bridge gives Codex head and wrist RGB, joint angles, jaw gaps and estimated odometry. It accepts one bounded action at a time, then returns a receipt and a new set of views.
+Codex controls a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head RGB camera and two wrist RGB cameras. The wrist cameras are part of the proposed build. Confirm the equipment and sensor access on your particular robot.
 
-**Status** — Local development and simulator regression tests. The MCP filters what it sends to Codex. The control stack still uses simulated state internally, and a shared Mac cannot certify a blind trial. There is no hardware backend, physical command path or remote listener. See the [information boundary and transfer gaps](docs/boundary.md) before interpreting results.
+**Both levels use simulated onboard measurements.** Codex can look at the three views, read joint angles and estimated jaw gaps, and check how far the robot thinks it has moved. System 0 runs SONIC-Gear Balance and Walk and controls the arms and grippers using encoders and an inertial measurement unit (IMU). Neither receives the actual object locations, robot pose, contacts, grasp status or score.
+
+For example, a closing gripper can stop short. Codex sees the gap estimate and the images. System 0 measures how the motor moves. Both can mistake a collision for a grasp. That uncertainty is deliberate.
+
+[Operating guide](docs/agent.md) · [13 tool schemas](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
 ## Run on this Mac
 
-This checkout already has an isolated Python 3.11 environment. To install it again, run `uv sync --locked` from this folder. The simulator still needs the reference checkouts listed below.
+This checkout has a Python 3.11 environment. To rebuild it run `uv sync --locked`. Keep the private reference assets listed below in place. The local simulator, controller and MCP work without an external model. Running the pilot or a live trial sends task text, simulated RGB and robot readings to Codex and can use your account quota.
 
-In terminal one, start a private simulation.
+In one terminal start a fresh episode.
 
 ```sh
 cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
 ./simulate
 ```
 
-Wait for the private observer link. Open it yourself to watch the same robot, inspect History and interrupt motion with **Stop action** or Esc. Keep that link away from the actor. It grants access to the developer console, including privileged telemetry. The wrapper rejects browser writes except Stop. Recording starts automatically. Leave this terminal running.
+The default task uses a bottle. Use `./simulate --scene dial` or `./simulate --scene drawer` for another task. The layout changes on each launch. The optional operator flag `--seed 123` repeats setup for debugging. The optional `--max-motions 12` caps admitted movements. Timing and model decisions can still vary.
 
-In terminal two, choose one command. Both invoke your signed-in Codex CLI and may use account quota. Neither registers a permanent MCP server.
+Open the private observer link yourself to watch, view History and interrupt movement with **Stop action** or Esc. Keep the link, project, operator screen, this README and run files away from the acting model. Browser controls other than Stop are locked. Leave the simulator running.
+
+In another terminal start an acting session.
 
 ```sh
 cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
-./pilot          # read-only camera and jaw check, then exits
-./pilot --act    # fresh interactive Codex session, attempts the simulated task
+./pilot --act
 ```
 
-You can run the read-only check first. Let it exit before starting control. The interactive session uses the usual Codex approvals. A long approval can expire a frame. Ask Codex to observe again if that happens. `codex exec` can reject actions requiring interactive approval, so control uses the TUI. The launcher runs in a new temporary directory, disables other named MCPs for the invocation, checks the resulting list and requests reduced host features. These are development precautions. A separate clean actor machine and denial tests are still needed for formal evaluation.
+Follow the Codex device sign-in for this temporary profile. The interactive CLI handles approvals. Running `./pilot` alone offers just the five read tools for a sensor check. Each launch uses an empty home and discards it on normal exit. For a clean first attempt use a new simulator with no previous actor. Set the same `--port 8772` on both commands if 8771 is occupied.
 
-The default is `bottle`. For another run use `./simulate --scene dial` or `./simulate --scene drawer`. Use the same `--port 8772` option on both commands if 8771 is occupied. One simulator process owns one episode. `done` is terminal. To detach, exit the Codex session. To finish the run, press Control-C in the simulator terminal and wait for shutdown. Closing a tab or exiting Codex leaves the simulator and automatic recording active. Start both processes fresh for a new episode.
+Exit the pilot to detach. No permanent registration is made. Gravity, balancing, any admitted action and recording can continue after disconnect. Use the observer to interrupt movement. End the simulator with Control-C and wait for recording to finish. Done is terminal and hides the verdict. Start a fresh simulator for the next attempt.
 
-## Optional desktop connection
+## One bounded live trial
 
-For a regular developer chat, choose **one** of the following alternatives to `./pilot`. Normal desktop sessions can have additional tools. Use a fresh chat and keep private files out of context.
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. It limits the CLI to 180 seconds and admits at most 12 simulated movements. Stop and Done remain available. It scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 
-* Use the STDIO entry in [codex.example.toml](docs/codex.example.toml) in the chosen trusted project. Remove just that section to detach. The command must be the absolute project interpreter path. Add `"--sensors-only"` to the arguments to remove all eight mutating tools.
-* For a persistent user-level registration, first check that `unitree-g1-sim` is unused. From this repository run the commands below.
+The CLI ignores user configuration, uses an ephemeral session and writes its working database and log inside a temporary folder. Access to the existing Codex home is limited to the CLI's login and installation ID. The interactive pilot avoids this exception by signing in again. Both approaches use a local macOS sandbox. See [isolation limits](docs/boundary.md) before interpreting results.
 
-```sh
-codex mcp list
-codex mcp add unitree-g1-sim -- "$PWD/.venv/bin/python" -m unitree_g1_mcp --sim-port 8771
-codex mcp get unitree-g1-sim
-```
-
-Start a new chat and check `/mcp`. Only if you added that entry, remove it with `codex mcp remove unitree-g1-sim`. The scoped control launcher rejects a conflicting permanent registration. No configuration change is required to use the two-terminal path.
-
-A useful first prompt in a disposable development chat follows.
-
-> Use only Unitree G1 tools. Read get_task and observe. Describe each RGB view and both measured jaw gaps. If the left gripper is empty and clear, close it once, check the new gap and images, then reopen it. Search History for gripper and inspect the latest matching entry. Stop on missing feedback. Leave Done to me.
-
-[Public agent guide](docs/agent.md) · [Generated MCP schemas](docs/tools.json) · [Verification record](docs/verification.md)
-
-## How it works
+## What runs where
 
 ```text
-Codex  <-- stdio -->  MCP server in .venv
-                         |  one local run, fixed HTTP routes
-                         v
-Operator browser --> supervised Skydive Deck --> SONIC-Gear, arm IK, Dex1, MuJoCo
-                         |                    --> onboard RGB renderer
-                         +--> private video, History and independent scorer
+Restricted Codex CLI ←→ Unix socket ←→ trusted stdio MCP
+                                            ↕ guarded loopback
+Operator observer and Stop ←→ simulation, camera renderer and private evaluator
+                                            ↕ binary sensor and command stream
+                                  separate System 0 process
 ```
 
-* [simulate](simulate) and [supervise.py](scripts/supervise.py) import the pinned simulator in its own environment and wrap its HTTP handler. There is no source patch, second physics loop or MCP model call. A stock unguarded Skydive port cannot be used accidentally. The supervisor binds IPv4 loopback, issues a new capability and accepts only one episode. It serializes admission with Stop, checks sequence, stop generation and a short expiry. The observer link is distinct from bridge authorization.
-* [backend.py](src/unitree_g1_mcp/backend.py) pins the run descriptor on first use and takes a local exclusive file lock. No automatic launch, reset, redirect, proxy or POST retry. Tool discovery works while disconnected. The SDK server and supervisor share a host monotonic clock.
-* [contracts.py](src/unitree_g1_mcp/contracts.py) defines the closed input schemas. [observations.py](src/unitree_g1_mcp/observations.py) builds sensor records from individual readings. [session.py](src/unitree_g1_mcp/session.py) owns freshness, cancellation, History and command receipts. [server.py](src/unitree_g1_mcp/server.py) emits compact JSON text, labels and native JPEG blocks.
-* Private artifacts are under `runs/<run>/`, including motion-only MP4, History photos, result on Done and an exit summary on normal shutdown. `runs/audit/<session>/` contains the catalog, requests, rejected call events, dispatch and terminal records, responses, timestamps and the delivered JPEGs indexed by SHA-256. Rejected argument strings are deliberately omitted. The disconnect event associates the session with its run on normal exit. Keep all of `runs/` private. The files are ignored by Git.
+* [world.py](scripts/world.py) builds the private scene and separately exports a fixed model of the robot alone. [plant.py](scripts/plant.py) emulates physical sensors and motors. [system0.py](scripts/system0.py) estimates motion, runs the ONNX networks and generates motor efforts. Its input is a fixed 284-byte message.
+* [sensor_deck.py](scripts/sensor_deck.py) renders delayed RGB and records the episode. [supervise.py](scripts/supervise.py) accepts only the guarded local connection and an operator Stop. [isolation.py](scripts/isolation.py) checks file and network denials before launching the actor.
+* [backend.py](src/unitree_g1_mcp/backend.py) refuses legacy episodes, detects a changed run and takes an exclusive writer lock. [session.py](src/unitree_g1_mcp/session.py) checks fresh observations and records command receipts. [observations.py](src/unitree_g1_mcp/observations.py) projects permitted readings and strips image metadata.
+* Private `runs/<run>/` contains setup, History photographs, motion-only video, a result on Done and a summary on normal shutdown. `runs/audit/<session>/` stores the tool catalog, requests, dispatches, receipts, responses and delivered images. Git ignores this storage.
+
+The [direct stdio example](docs/codex.example.toml) is for development only. It does **not** restrict a desktop chat's other tools or history. Remove just that TOML section to detach. If you previously added a user-level registration yourself, use `codex mcp remove unitree-g1-sim` to remove that registration.
 
 ## Recovery
 
-| Symptom | What to do |
+| Symptom | Operator action |
 | --- | --- |
-| `simulator_unavailable` | Check that **this** project's `./simulate` has printed the link and the port agrees. A stock console lacks the guard. |
-| `busy` | Wait for the in-flight command or close a competing MCP client. Commands are never queued by the bridge. The observer Stop remains independent. |
-| `stale_observation`, `camera_unavailable` | Inspect any returned receipt, then observe again. If a move already ran, assess its effect before deciding what to do. |
-| `episode_changed`, `outcome_unknown`, `operator_required`, `stop_unconfirmed` | Stop from the observer if needed. Inspect the operator state, audit and result before ending the run. Do not repeat a possibly executed command. |
-| `audit_unavailable`, `controller_unavailable`, `recording_unavailable` | Check disk access, simulator health and the encoder. Resolve the problem and start a fresh run. |
-| `episode_ended` | Review History and private evidence. Only the operator can start another episode. |
+| `simulator_unavailable`, `unsupported_episode` | Launch this checkout's v0.2 simulator and verify the port. |
+| `busy` | Wait for the current command or close a competing client. |
+| `stale_observation`, `camera_unavailable` | Review the last receipt and obtain a fresh observation. A long approval delay can expire an ID. |
+| `episode_changed`, `outcome_unknown`, `operator_required`, `stop_unconfirmed` | Interrupt via the observer if needed. Check the run and audit before restarting. Never repeat an uncertain movement. |
+| Worker, camera, audit, sandbox or recording failure | End the run and resolve the failure. The launcher has no unrestricted fallback. |
 
 ## Reference dependencies
 

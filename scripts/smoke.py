@@ -6,13 +6,13 @@ import io
 import json
 import socket
 import subprocess
-import sys
 import time
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import httpx
 import imageio_ffmpeg
+from isolation import channel
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
@@ -23,16 +23,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def simulator(port=None):
+def simulator(port=None, *, max_motions=None, scene="bottle"):
     if port is None:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
     descriptor = ROOT / "runs" / f"{port}.json"
     assert not descriptor.exists()
-    child = subprocess.Popen(
-        [str(ROOT / "simulate"), "--port", str(port)], cwd=ROOT, stdout=subprocess.PIPE, text=True
-    )
+    command = [str(ROOT / "simulate"), "--port", str(port), "--scene", scene]
+    if max_motions is not None:
+        command += ["--max-motions", str(max_motions)]
+    child = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
     try:
         deadline = time.monotonic() + 60
         while not descriptor.exists():
@@ -64,14 +65,16 @@ def simulator(port=None):
 
 @asynccontextmanager
 async def stdio(port):
-    params = StdioServerParameters(
-        command=sys.executable, args=["-m", "unitree_g1_mcp", "--sim-port", str(port)]
-    )
-    async with stdio_client(params) as streams, ClientSession(*streams) as client:
-        await client.initialize()
-        discovered = (await client.list_tools()).tools
-        assert {t.name for t in discovered} == set(TOOLS)
-        yield client
+    # Use only the SDK and the sandboxed relay here. No Codex or cloud process.
+    with channel(port) as (tmp, env, prefix, relay):
+        params = StdioServerParameters(
+            command=prefix[0], args=[*prefix[1:-1], "/usr/bin/nc", *relay], cwd=tmp, env=env
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            assert (await client.initialize()).serverInfo.version == "0.2.0"
+            discovered = (await client.list_tools()).tools
+            assert {t.name for t in discovered} == set(TOOLS)
+            yield client
 
 
 def check(data, content):
@@ -112,7 +115,7 @@ def decode_clip(folder, count):
 async def smoke():
     with simulator() as (port, viewer, folder):
         async with stdio(port) as client:
-            await invoke(client, "get_task")
+            assert (await invoke(client, "get_task"))["guide_version"] == 2
             stale = await invoke(client, "observe")
             assert viewer.post("/api/action", json={"type": "stop"}).status_code == 200
             await invoke(
@@ -200,8 +203,20 @@ async def smoke():
             assert (await invoke(client, "get_task"))["ended"]
             await invoke(client, "observe", error="episode_ended")
             await invoke(client, "inspect_history", handle=row["handle"], error="unknown_handle")
-    with simulator(port) as (_, viewer, folder):
+    with simulator(port, max_motions=0, scene="dial") as (_, viewer, folder):
         async with stdio(port) as client:
+            assert "pointer" in (await invoke(client, "get_task"))["task"]
+            current = await invoke(client, "observe")
+            assert current["remaining_motions"] == 0
+            await invoke(
+                client,
+                "grip",
+                side="left",
+                position="close",
+                observation_id=current["observation_id"],
+                error="motion_limit_reached",
+            )
+            assert viewer.get("/api/state").json()["sequence"] == 0
             current = await invoke(client, "observe")
             await invoke(
                 client, "done", observation_id=first["observation_id"], error="stale_observation"
