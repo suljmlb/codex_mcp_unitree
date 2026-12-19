@@ -91,6 +91,7 @@ class State(Reading):
     last: str | None
     active: str | None
     result: Literal["ready", "running", "ok", "stopped", "error"]
+    estimated_displacement_cm: float | None = None
     camera_ok: bool
     history_ok: bool
     recording: Recording
@@ -108,6 +109,9 @@ class State(Reading):
         if not ended and raw["paused"] is not False:
             raise Blocked("controller_unavailable")
         rec = raw["recording"]
+        cm = raw["result"].get("estimatedDisplacementCm")
+        if type(cm) not in (int, float) or not math.isfinite(cm):
+            cm = None
         return cls(
             sequence=raw["sequence"],
             remaining_motions=raw.get("remainingMotions"),
@@ -119,6 +123,7 @@ class State(Reading):
             last=raw["lastCommand"],
             active=raw["active"],
             result=raw["result"]["status"],
+            estimated_displacement_cm=cm,
             camera_ok=raw["cameraError"] == "",
             history_ok=raw["historyError"] == "",
             recording=Recording(status=rec["status"], frames=rec["frames"]),

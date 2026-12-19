@@ -2,7 +2,7 @@
 
 ## Original live Codex attempt
 
-The results below use the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle, 30 dial or 60 drawer movements.
+These are historical checks from the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle, 30 dial or 60 drawer movements. See the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md#7-evaluation-and-evidence) for subsequent blind trials on all three tasks.
 
 A signed-in Codex CLI controlled one randomized bottle episode through the restricted MCP. The goal was to release the bottle upright on the blue mat. The acting session received no solution, coordinates, prior attempt or developer messages. It had 180 wall seconds, 12 simulated movements, and the normal Stop and Done operations. The same supervisory process owned the robot, video and private evaluator.
 
@@ -18,7 +18,7 @@ A signed-in Codex CLI controlled one randomized bottle episode through the restr
 
 The live attempt used the normal sensor-only controller. After that run, the bridge gained an explicit remaining-movements counter and rejection code for a spent budget. The supervisor already enforced the 12-motion limit. The final SDK test exercised the new behavior. The interactive device-login flow was not run.
 
-This is one successful live simulation task. It gives no reliable success rate. The other two fixtures have physics and control checks only. No independently held-out room, physical G1, hardware controller or matched physical evaluation was involved. A macOS sandbox on the developer machine and an audit of the tool stream cannot certify what every part of a remote service or a privileged local operator could know.
+This was one successful live simulation task. At that stage the other two fixtures had physics and control checks only. No independently held-out room, physical G1, hardware controller or matched physical evaluation was involved. A macOS sandbox on the developer machine and an audit of the tool stream cannot certify what every part of a remote service or a privileged local operator could know.
 
 ## Local regression tests
 

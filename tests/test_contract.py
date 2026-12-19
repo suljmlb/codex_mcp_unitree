@@ -180,9 +180,60 @@ async def test_job_and_replay(rig, tool, args, payload):
     after = await invoke(rig, tool, observation_id=live, **args)
     assert after["image_time_s"] > first["image_time_s"]
     assert after["action"]["execution"] == "completed"
+    if tool == "move_arm":
+        assert after["action"]["estimated_displacement_cm"] is None
+    else:
+        assert "estimated_displacement_cm" not in after["action"]
     await invoke(rig, tool, observation_id=live, **args, error="stale_observation")
     assert rig.backend.posts == [payload]
     assert rig.live.id == after["observation_id"]
+
+
+@pytest.mark.parametrize(
+    "status,execution,estimate,expected",
+    [
+        ("ok", "completed", 1.2, 1.2),
+        ("ok", "completed", 0.0, 0.0),
+        ("error", "failed", -0.75, -0.75),
+        ("stopped", "stopped", 0.6, 0.6),
+        ("ok", "completed", None, None),
+        ("ok", "completed", math.nan, None),
+        ("ok", "completed", SECRET, None),
+        ("ok", "completed", True, None),
+    ],
+)
+async def test_arm_receipt_is_informational(
+    rig, monkeypatch, status, execution, estimate, expected
+):
+    submit = rig.backend.submit
+
+    async def move(payload, before):
+        sequence = await submit(payload, before)
+        rig.backend.raw["result"].update(status=status, estimatedDisplacementCm=estimate)
+        return sequence
+
+    monkeypatch.setattr(rig.backend, "submit", move)
+    initial = await invoke(rig, "observe")
+    args = dict(side="right", direction="forward", frame="robot", distance_cm=4.0)
+    result = await invoke(rig, "move_arm", observation_id=initial["observation_id"], **args)
+    receipt = result["action"]
+    assert receipt["execution"] == execution
+    assert receipt["requested"] == args
+    assert receipt["requested_distance_cm"] == 4.0
+    assert receipt["estimated_displacement_cm"] == expected
+    assert (await invoke(rig, "observe"))["action"] == receipt
+    assert len(rig.backend.posts) == 1
+
+
+async def test_unknown_arm_result_has_no_estimate(rig):
+    rig.backend.dropped = True
+    first = await invoke(rig, "observe")
+    result = await invoke(
+        rig, "move_arm", **MOVE, observation_id=first["observation_id"], error="outcome_unknown"
+    )
+    assert result["action"]["execution"] == "unknown"
+    assert result["action"]["estimated_displacement_cm"] is None
+    assert [job["type"] for job in rig.backend.posts] == ["arm", "stop"]
 
 
 async def test_history(rig):

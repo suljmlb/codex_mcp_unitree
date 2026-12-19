@@ -229,6 +229,8 @@ class Session:
             execution="unknown",
             requested=args.model_dump(exclude={"observation_id"}),
         )
+        if name == "move_arm":
+            receipt.update(requested_distance_cm=args.distance_cm, estimated_displacement_cm=None)
         self.audit.write("dispatch", sequence=before.sequence + 1, receipt=receipt)
         self.receipt = receipt
         self.uncertain = True
@@ -262,6 +264,8 @@ class Session:
             )
         if name == "grip":
             receipt["measured_gap_mm"] = getattr(end.sensors.gap_mm, args.side)
+        if name == "move_arm":
+            receipt["estimated_displacement_cm"] = end.estimated_displacement_cm
         self.audit.write("terminal", sequence=n, receipt=receipt)
         if name == "done":
             return await self.finish(end)

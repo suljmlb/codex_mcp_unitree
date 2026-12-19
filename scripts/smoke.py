@@ -138,6 +138,10 @@ async def smoke():
                 current = await invoke(client, name, observation_id=old["observation_id"], **args)
                 assert current["action"]["execution"] == "completed", current
                 assert current["image_time_s"] > old["image_time_s"]
+                if name == "move_arm":
+                    cm = current["action"]["estimated_displacement_cm"]
+                    print("Estimated displacement (cm)", args.get("frame", "robot"), cm, flush=True)
+                    assert cm is not None and cm > 0
                 return current
 
             await move("grip", side="left", position="close")

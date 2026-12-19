@@ -8,7 +8,7 @@ For example, a closing gripper can stop short. Codex sees the gap estimate and t
 
 [Operating guide](docs/agent.md) · [13 tool schemas](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
-The [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) covers the implementation, operating procedures, current task guides and matched trial results. Keep it outside the acting session.
+Start with the [handoff summary](docs/handoff-summary.md). The [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) covers the implementation, episode memory, operating procedures, task guides and trial results. Keep both outside the acting session.
 
 ## Run on this Mac
 

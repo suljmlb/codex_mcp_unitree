@@ -5,12 +5,16 @@ import json
 import queue
 import threading
 import time
+from contextlib import suppress
+from pathlib import Path
 
+import arm_feedback
 import cv2
 import mujoco as mj
 import numpy as np
+import system0 as wire
 from g1_demo.mac.support import visual_option
-from plant import Plant
+from plant import Plant, objective
 from skydive.episode import Episode, Movie
 from skydive.render import robot_geometry
 from skydive.server import Deck, Stopped
@@ -82,6 +86,11 @@ class SensorDeck(Deck):
             json.dumps({"version": "0.2.0", "seed": seed, "scene": self.memory.benchmark})
         )
         self.sim = Observer(Plant(self.memory.benchmark, layout, sensors))
+        self.feedback_fk = None
+        self.arm_feedback = (None, None)
+        # Use the fixed calibration staged for the worker, never the scene model.
+        with suppress(Exception):
+            self.feedback_fk = wire.Kinematics(Path(self.sim.b.worker.tmp.name) / "kinematics.xml")
         self.geometry = robot_geometry(self.sim)
         self.shutdown = threading.Event()
         self.interrupt = threading.Event()
@@ -110,6 +119,7 @@ class SensorDeck(Deck):
         # Only the observer endpoint can access a mesh or the private verdict.
         s = self.read()
         rec = s["recording"]
+        sequence, displacement = self.arm_feedback
         return dict(
             {
                 k: s[k]
@@ -131,7 +141,10 @@ class SensorDeck(Deck):
             fault="fault" if s["fault"] else "",
             cameraError="fault" if s["cameraError"] else "",
             historyError="fault" if s["historyError"] else "",
-            result={"status": s["result"]["status"]},
+            result={
+                "status": s["result"]["status"],
+                "estimatedDisplacementCm": displacement if sequence == s["sequence"] else None,
+            },
             stopGeneration=generation,
             completion={"declaredDone": True} if s["completion"] else None,
             recording={"status": rec["status"], "frames": rec["frames"]},
@@ -144,11 +157,20 @@ class SensorDeck(Deck):
                 self.memory.complete(self.sim.snapshot(), verdict)
                 self.paused = True
             return "Episode ended"
+        b = self.sim.b
+        if job["type"] == "arm":
+            # Plant.step replaces both arrays each tick. Keep the last pre-command sample.
+            before = (b.reading, b.estimate)
         try:
-            return self.sim.b.execute(job)
+            return b.execute(job)
         except Stopped:
             self.sim.hold()
             raise
+        finally:
+            if job["type"] == "arm":
+                after = (b.reading, b.estimate)
+                cm = arm_feedback.displacement_cm(self.feedback_fk, objective(job), before, after)
+                self.arm_feedback = (self.sequence, cm)
 
     def cameras(self):
         try:

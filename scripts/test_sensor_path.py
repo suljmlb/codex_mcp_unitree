@@ -6,13 +6,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
+import arm_feedback
 import numpy as np
 import pytest
 import system0 as ctrl
 import world
 from g1_demo.mac import gear_wbc
-from plant import EMPTY, Plant, Transducers, Worker, stage, worker_command
-from sensor_deck import expose
+from plant import EMPTY, Plant, Transducers, Worker, objective, stage, worker_command
+from scipy.spatial.transform import Rotation
+from sensor_deck import SensorDeck, expose
 
 
 def test_nominal_tree(tmp_path):
@@ -41,6 +43,79 @@ def test_nominal_tree(tmp_path):
         "pelvis",
         *(f"{s}_dex1_finger_joint_{i}" for s in ctrl.SIDES for i in (1, 2)),
     }
+
+
+@pytest.fixture
+def feedback_fk(tmp_path):
+    path = tmp_path / "kinematics.xml"
+    path.write_bytes(world.nominal_robot())
+    return ctrl.Kinematics(path)
+
+
+def arm_request(direction="forward", frame="robot", side="right"):
+    return objective(dict(type="arm", side=side, direction=direction, frame=frame, amount=4))
+
+
+def test_displacement_uses_zeroed_heading_and_signed_odometry(feedback_fk):
+    # Initial heading is +Y in odometry, even though the IMU yaw is zero.
+    q = np.r_[ctrl.REST, ctrl.READY]
+    start = (q, [0, 0, np.pi / 2, 0.75, 1, 0, 0, 0])
+    end = (q, [0.02, 0.012, np.pi / 2, 0.72, 1, 0, 0, 0])
+    for direction, expected in [
+        ("forward", 1.2),
+        ("back", -1.2),
+        ("left", -2.0),
+        ("right", 2.0),
+        ("up", -3.0),
+        ("down", 3.0),
+    ]:
+        command = arm_request(direction)
+        assert arm_feedback.displacement_cm(feedback_fk, command, start, end) == expected
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_wrist_projection_uses_initial_axes_and_grip_offset(feedback_fk, side):
+    # Rotating the final joint by 90° sweeps the 155 mm offset through a quarter circle.
+    angles = np.r_[ctrl.REST, ctrl.READY]
+    rotated = angles.copy()
+    rotated[ctrl.NAMES.index(side + "_wrist_yaw")] += np.pi / 2
+    quat = Rotation.from_euler("xyz", [0.12, -0.1, 1.1]).as_quat(scalar_first=True)
+    pose = [0.5, 0.3, -0.3, 0.8, *quat]
+    for direction, expected in [("forward", -15.5), ("left", 15.5), ("up", 0.0)]:
+        command = arm_request(direction, "wrist", side)
+        cm = arm_feedback.displacement_cm(feedback_fk, command, (angles, pose), (rotated, pose))
+        assert cm == expected
+
+
+def test_arm_feedback_unavailable(feedback_fk):
+    sample = (np.zeros(29), [0, 0, 0, 0.75, 1, 0, 0, 0])
+    invalid = (sample[0], [np.nan, *sample[1][1:]])
+    assert arm_feedback.displacement_cm(None, arm_request(), sample, sample) is None
+    assert arm_feedback.displacement_cm(feedback_fk, arm_request(), None, sample) is None
+    assert arm_feedback.displacement_cm(feedback_fk, arm_request(), sample, invalid) is None
+
+
+def test_arm_feedback_is_bound_to_one_command(feedback_fk):
+    # No scene or simulator state. The stub replaces the sensor packet as Plant.step does.
+    q = np.r_[ctrl.REST, ctrl.READY]
+    b = SimpleNamespace(reading=q, estimate=np.array([0, 0, 0, 0.75, 1, 0, 0, 0]))
+    job = dict(type="arm", side="left", direction="forward", frame="robot", amount=4)
+
+    def execute(request):
+        assert request == job
+        b.estimate = b.estimate.copy()
+        b.estimate[0] += 0.012
+        return "Command finished"
+
+    b.execute = execute
+    deck = SimpleNamespace(sim=SimpleNamespace(b=b), sequence=1, feedback_fk=feedback_fk)
+    assert SensorDeck.execute(deck, job, None) == "Command finished"
+    assert deck.arm_feedback == (1, 1.2)
+    deck.sequence = 2
+    b.estimate = None
+    b.execute = lambda request: "Command finished"
+    assert SensorDeck.execute(deck, job, None) == "Command finished"
+    assert deck.arm_feedback == (2, None)
 
 
 def test_worker_denials(tmp_path):
