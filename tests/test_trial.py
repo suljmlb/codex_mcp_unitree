@@ -26,7 +26,7 @@ def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene, limit):
     trial.attempt(tmp_path, scene)
     simulator.assert_called_once_with(max_motions=limit, scene=scene)
     run.assert_called_once()
-    assert run.call_args.kwargs["timeout"] == 600
+    assert run.call_args.kwargs["timeout"] == 660
     prompt = run.call_args.args[0][-1]
-    assert f"{limit} simulated movement commands and 600 seconds" in prompt
+    assert f"{limit} simulated movement commands and 660 seconds" in prompt
     assert "recovery instructions" in prompt

@@ -2,7 +2,7 @@
 
 ## Original live Codex attempt
 
-The results below use the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 600 seconds and up to 40 bottle, 30 dial or 60 drawer movements.
+The results below use the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle, 30 dial or 60 drawer movements.
 
 A signed-in Codex CLI controlled one randomized bottle episode through the restricted MCP. The goal was to release the bottle upright on the blue mat. The acting session received no solution, coordinates, prior attempt or developer messages. It had 180 wall seconds, 12 simulated movements, and the normal Stop and Done operations. The same supervisory process owned the robot, video and private evaluator.
 

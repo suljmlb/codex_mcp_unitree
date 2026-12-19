@@ -54,7 +54,7 @@ All three cameras supply RGB only. Depth and segmentation rendering are disabled
 
 ## One bounded live trial
 
-From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. Each automated trial allows **ten minutes (600 seconds)** and a task-specific movement budget.
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. Each automated trial allows **eleven minutes (660 seconds)** and a task-specific movement budget.
 
 | Task | Admitted movements |
 | --- | ---: |

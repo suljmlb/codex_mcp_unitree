@@ -13,7 +13,7 @@ from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
 MOTION_LIMITS = {"bottle": 40, "dial": 30, "drawer": 60}
-SECONDS = 600
+SECONDS = 660
 
 
 def account_profile(folder, cli, home):
