@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import math
+from importlib.resources import files
 
 import jsonschema
 import pytest
@@ -11,7 +12,7 @@ from unitree_g1_mcp import session as settings
 from unitree_g1_mcp.audit import Audit
 from unitree_g1_mcp.backend import Skydive, unique
 from unitree_g1_mcp.contracts import ARMS, CAMERAS, TOOLS, catalog
-from unitree_g1_mcp.observations import Blocked
+from unitree_g1_mcp.observations import TASKS, Blocked
 from unitree_g1_mcp.server import call
 from unitree_g1_mcp.session import Session
 
@@ -58,6 +59,17 @@ async def invoke(rig, tool, *, error=None, **args):
         assert len(res.content) == 7 and data["image_order"] == list(CAMERAS)
         assert len(data["angles_deg"]) == 29
     return data
+
+
+@pytest.mark.parametrize("scene", ["bottle", "dial", "drawer"])
+async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
+    rig.backend.raw.update(benchmark=scene, task_guidelines=SECRET)
+    data = await invoke(rig, "get_task")
+    assert data["task"] == TASKS[scene]
+    resource = files("unitree_g1_mcp").joinpath("guidelines", f"{scene}.txt")
+    guide = resource.read_text(encoding="utf-8").strip()
+    assert guide and data["task_guidelines"] == guide
+    assert not rig.backend.posts
 
 
 def test_registry():

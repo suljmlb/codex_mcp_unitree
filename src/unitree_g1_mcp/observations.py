@@ -4,6 +4,7 @@ import base64
 import io
 import math
 import re
+from importlib.resources import files
 from typing import Literal
 
 from PIL import Image
@@ -16,6 +17,11 @@ TASKS = {
     "bottle": "Place the bottle upright on the blue mat and release it.",
     "dial": "Turn the yellow pointer clockwise to the green mark (45° ± 5°), then release.",
     "drawer": "Open the drawer, place the orange tin inside, then close the drawer.",
+}
+# Only local, reviewed package resources. Never construct a path from a tool or simulator input.
+TASK_GUIDELINES = {
+    key: files(__package__).joinpath("guidelines", f"{key}.txt").read_text(encoding="utf-8").strip()
+    for key in TASKS
 }
 
 

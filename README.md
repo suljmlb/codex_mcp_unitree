@@ -34,6 +34,16 @@ Follow the Codex device sign-in for this temporary profile. The interactive CLI 
 
 Exit the pilot to detach. No permanent registration is made. Gravity, balancing, any admitted action and recording can continue after disconnect. Use the observer to interrupt movement. End the simulator with Control-C and wait for recording to finish. Done is terminal and hides the verdict. Start a fresh simulator for the next attempt.
 
+## Task guidelines
+
+`get_task` returns the matching text file as `task_guidelines` alongside the goal and general sensor guide. Both the interactive pilot in action mode and automatic trials ask Codex to follow it. These are instructions for the agent. The controller does not enforce them or gain access to the files.
+
+* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and retracts the arm before walking to adjust reach.
+* [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
+* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) releases the handle before transfer, keeps the feet still during each grasp of the handle, and requires a second grasp after placement.
+
+Edit the packaged text files before launching a new session. Keep them independent of any layout, private simulator data or previous run. Rebuild the wheel if using a packaged installation.
+
 ## Camera inputs
 
 All three cameras supply RGB only. Depth and segmentation rendering are disabled. The simulator rejects frames outside the 640 × 360, three-channel, 8-bit format before producing observations, history or video. The bridge accepts only RGB JPEGs from the head and two wrist cameras. System 0 uses inertial and motor measurements and has no camera stream.

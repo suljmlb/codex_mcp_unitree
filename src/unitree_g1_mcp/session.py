@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageStat
 from .audit import Audit
 from .backend import Backend
 from .contracts import CAMERAS, GUIDE, READS, TOOLS, job
-from .observations import TASKS, Blocked, State, check_episode, history_row, images
+from .observations import TASK_GUIDELINES, TASKS, Blocked, State, check_episode, history_row, images
 
 TOKEN_LIFETIME = 30
 MAX_SKEW = 0.5
@@ -308,6 +308,7 @@ class Session:
                 state = await self.state()
                 return dict(
                     task=TASKS[state.scene],
+                    task_guidelines=TASK_GUIDELINES[state.scene],
                     guide_version=2,
                     guide=GUIDE,
                     actions=self.tools,

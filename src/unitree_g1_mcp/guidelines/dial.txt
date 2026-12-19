@@ -1,0 +1,4 @@
+1. Identify the yellow pointer, the green mark and a clear path for withdrawing the fingers. Reserve movements for release and withdrawal. Turn in small increments, checking the pointer against the mark.
+2. Once aligned, hold the wrist and the rest of the arm still. If gripping, issue only the gripper open command. Do not rotate or pull the arm while opening. Check the pointer and both fingertips in fresh views.
+3. With the jaws open, choose a direction that takes both fingers clear of the knob without pushing it around. If a finger is still against the knob, first ease it away from that surface. Withdraw in a separate arm movement without sweeping across the knob.
+4. Check that the pointer is still aligned and stationary with the hand clear. If it moved, reassess before claiming completion.

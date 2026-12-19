@@ -40,7 +40,8 @@ CHECK = (
     "jaw gaps. Do not move, call done or attempt the task."
 )
 TASK = (
-    "Attempt the current simulation task. One small action at a time. Check measured effects "
+    "Attempt the task following the task_guidelines returned by get_task. "
+    "Take one small action at a time. Check measured effects "
     "and images. Use history for earlier views. Stop on missing or inconsistent feedback. "
     "Do not repeat an uncertain command. When you can visually verify completion, call done "
     "once. If you cannot proceed, stop and explain."
