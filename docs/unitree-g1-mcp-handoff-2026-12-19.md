@@ -1,18 +1,20 @@
 # Unitree G1 MCP · Engineering handoff
 
-19 December 2026 · Simulation v0.2.0 · Tested code and guidance at `ccaba1f0e93e14af17081d6cb783bc24a0d3f453` on `main`
+19 December 2026 · Simulation v0.2.0 · Original trial code and guidance at `ccaba1f0e93e14af17081d6cb783bc24a0d3f453` on `main`
 
 **Audience — developers and operators.** Keep this document, the checkout, the observer window and the run archive outside the acting Codex session. They contain evaluation criteria and results. The acting session gets its instructions through the MCP.
 
 ## 1. What works today
 
-**Codex has completed all three kinds of task in simulation.** Through the Model Context Protocol (MCP), it can transfer a bottle to a mat, turn a dial to a mark and put a tin in a drawer, then close it. It operates a simulated 29-joint Unitree G1 with two Dex1-1 grippers. A human can watch and interrupt the run. There is no physical robot adapter.
+**Codex has completed the three original tasks in simulation.** Through the Model Context Protocol (MCP), it can transfer a bottle to a mat, turn a dial to a mark and put a tin in a drawer, then close it. It operates a simulated 29-joint Unitree G1 with two Dex1-1 grippers. A human can watch and interrupt the run. There is no physical robot adapter.
 
 **Design goal.** Preserve the information limits of a future robot working with unfamiliar objects. Codex chooses one bounded action at a time from three onboard RGB views, motor readings and estimated movement. System 0 keeps balancing and executes that action from encoder and inertial measurements. The simulator uses exact positions and contacts for physics, rendering and private evaluation. Neither decision maker receives those answers. A missed grasp must be detected from the same imperfect evidence a robot could collect.
 
-**Latest evidence.** On the two previously failed layouts retried with the current guides, both final states passed the simulator checks. Only Drawer 2 also met the full benchmark rule of a verified `done` claim. Bottle 1 stayed upright at the mat edge, but Codex saw an overhang and withheld its claim. Both used nearly the entire movement budget. These were targeted retries in one simulated kitchen. Reliability on fresh layouts, other rooms and a physical G1 remains unmeasured.
+**Earlier retries.** On the two previously failed layouts retried with the current guides, both final states passed the simulator checks. Only Drawer 2 also met the full benchmark rule of a verified `done` claim. Bottle 1 stayed upright at the mat edge, but Codex saw an overhang and withheld its claim. Both used nearly the entire movement budget. These were targeted retries in one simulated kitchen. Reliability on fresh layouts, other rooms and a physical G1 remains unmeasured.
 
-**Current automatic limits.** Each attempt has 660 wall seconds and up to 40 bottle, 30 dial or 60 drawer movements. There is no automatic transfer of episode history between attempts. The next useful experiment is a fresh blind batch with the code, guides and scoring rules held fixed.
+**Fourth benchmark.** [Bottle navigation](../README.md#bottle-navigation) requires a grasp and lift, a visual search, a walk toward the green A4 sheet while carrying the bottle, and complete placement on the sheet. The [private evaluator](../scripts/navigation.py) checks line of sight from a camera as a proxy for noticing the paper. The existing motor policies and tool schemas are unchanged. A fixed physics replay passed. Blind navigation performance remains unmeasured.
+
+**Current automatic limits.** Each attempt has 660 wall seconds and up to 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. There is no automatic transfer of episode history between attempts. The next useful experiment is a fresh blind batch with the code, guides and scoring rules held fixed.
 
 **Start here on this Mac** · `/Users/sul_jmlb/Desktop/codex_mcp_unitree` · [Short handoff](handoff-summary.md) · [README](../README.md) · [Operating guide](agent.md) · [Tool schemas](tools.json) · [Sensor and isolation details](boundary.md)
 
@@ -114,12 +116,14 @@ The [automatic launcher](../scripts/actor.py) starts an ephemeral session with m
 
 | Packaged file | Procedure requested from Codex |
 | --- | --- |
-| [recovery.txt](../src/unitree_g1_mcp/guidelines/recovery.txt) · all tasks | After a confirmed miss, inspect and change the approach. Before walking or turning, put down any load, release handles, clear both hands and return both arms to ready. Check clearance before stepping and realign afterward. For transfers, follow a test lift with enough height to clear the full route. |
+| [recovery.txt](../src/unitree_g1_mcp/guidelines/recovery.txt) · all tasks | After a confirmed miss, inspect and change the approach. |
+| [reposition.txt](../src/unitree_g1_mcp/guidelines/reposition.txt) · original three tasks | Before walking or turning, put down any load, release handles, clear both hands and return both arms to ready. Check clearance before stepping and realign afterward. For transfers, follow a test lift with enough height to clear the full route. |
 | [bottle.txt](../src/unitree_g1_mcp/guidelines/bottle.txt) | Choose a stance for both grasp and placement. Check alignment with the unused wrist, shorten reaches near the bottle and recheck after stepping. Verify the grasp with a short lift. Raise the base several centimetres before moving sideways. Check that it rests flat before opening and withdrawing. |
 | [dial.txt](../src/unitree_g1_mcp/guidelines/dial.txt) | At the target, hold the arm and wrist still while opening a closed gripper. Check both fingers, withdraw separately along a clear path and recheck the pointer. |
 | [drawer.txt](../src/unitree_g1_mcp/guidelines/drawer.txt) | Keep feet planted while holding the handle. Release it after opening and throughout the transfer. Clear the rim with the tin and fingers, verify placement, settle into position, re-grasp the handle and close the drawer. |
+| [navigation.txt](../src/unitree_g1_mcp/guidelines/navigation.txt) | Grasp first. With bent elbows and the bottle held close, turn to look for the green sheet, then walk toward it. Set the bottle down fully inside the edges and release it. |
 
-[contracts.py](../src/unitree_g1_mcp/contracts.py) includes the shared instructions in `guide`. [observations.py](../src/unitree_g1_mcp/observations.py) loads the three reviewed task files. [session.py](../src/unitree_g1_mcp/session.py) returns the matching file in `task_guidelines` through `get_task`. [actor.py](../scripts/actor.py) asks Codex to follow both. Edit the files before starting a new actor and bridge. Regenerate the public reference after editing the shared guide. Rebuild the wheel for a packaged installation. Keep guidance independent of layout, seeds, hidden dimensions and earlier answers.
+[contracts.py](../src/unitree_g1_mcp/contracts.py) includes the shared instructions in `guide`. [observations.py](../src/unitree_g1_mcp/observations.py) loads the four reviewed task files. [session.py](../src/unitree_g1_mcp/session.py) returns the matching file in `task_guidelines` through `get_task`. [actor.py](../scripts/actor.py) asks Codex to follow both. Edit the files before starting a new actor and bridge. Regenerate the public reference after editing the shared guide. Rebuild the wheel for a packaged installation. Keep guidance independent of layout, seeds, hidden dimensions and earlier answers.
 
 ## 5. Command integrity and recovery
 
@@ -163,11 +167,11 @@ scripts/runtime -m pytest -c scripts/physics.ini -q -p no:cacheprovider scripts/
 .venv/bin/python scripts/smoke.py
 ```
 
-**Handoff verification.** Lint and formatting passed, as did 85 project tests and 15 sensor, controller and physics tests. The offline MCP smoke test exercised the restricted connection, history, motion, interruption, restart, video, empty recording and an incorrect completion claim. These tests use no external model. The last two commands require macOS sandboxed children and the simulation assets. The smoke test also needs local sockets. See [earlier verification notes](verification.md) for the synthetic CLI image checks and original live demonstration.
+**Handoff verification.** Lint and formatting passed, as did 96 project tests and 24 sensor, controller and physics tests. The offline MCP smoke test exercised the restricted connection, history, motion, interruption, restart, video, empty recording and an incorrect completion claim. These tests use no external model. The last two commands require macOS sandboxed children and the simulation assets. The smoke test also needs local sockets. See [earlier verification notes](verification.md) for the synthetic CLI image checks and original live demonstration.
 
 ### Interactive operation
 
-In one terminal run `./simulate --scene bottle --max-motions 40`. The other choices are `dial` and `drawer`. The default port is 8771. Keep the private observer link with the human operator. Use **Stop action** or Esc to interrupt. In a second terminal run `./pilot --act` and follow the temporary profile's device sign-in. Use `./pilot` alone for a read-only sensor check. Match `--port` on both commands if changing it.
+In one terminal run `./simulate --scene bottle --max-motions 40`. The other choices are `dial`, `drawer` and `navigation`. The default port is 8771. Keep the private observer link with the human operator. Use **Stop action** or Esc to interrupt. In a second terminal run `./pilot --act` and follow the temporary profile's device sign-in. Use `./pilot` alone for a read-only sensor check. Match `--port` on both commands if changing it.
 
 Exit the pilot, then end the simulator with Control-C and wait for recording finalization. Start a fresh simulator and actor for a clean episode. Interactive use has no automatic trial timer. Its motion cap is optional. The operator can repeat a layout with the simulator's private `--seed` option. Replaying a layout preserves initial conditions while decisions and timing can vary.
 
@@ -178,12 +182,12 @@ Exit the pilot, then end the simulator with Control-C and wait for recording fin
 .venv/bin/python scripts/trial.py --live --scene bottle
 ```
 
-[trial.py](../scripts/trial.py) launches its own randomized simulator and a fresh ephemeral Codex session using the installed account. Substitute `dial` or `drawer` for `bottle` to run the other tasks. A live run sends the task, guidance, RGB and robot readings to the model service and consumes quota.
+[trial.py](../scripts/trial.py) launches its own randomized simulator and a fresh ephemeral Codex session using the installed account. Substitute `dial`, `drawer` or `navigation` for `bottle` to run the other tasks. A live run sends the task, guidance, RGB and robot readings to the model service and consumes quota.
 
 | What ends or limits an attempt | Current behavior |
 | --- | --- |
 | Time limit | The launcher gives the Codex process 660 seconds including CLI startup, reasoning, network delays, tool calls and motion. Simulator setup and teardown are outside the clock. |
-| Movement limit | The supervisor admits 40 bottle, 30 dial or 60 drawer movements. Each accepted movement costs one slot even if execution fails. Reads, rejected requests, `stop` and `done` are free. After the last move Codex can still inspect the scene and claim completion. |
+| Movement limit | The supervisor admits 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. Each accepted movement costs one slot even if execution fails. Reads, rejected requests, `stop` and `done` are free. After the last move Codex can still inspect the scene and claim completion. |
 | Agent decision | Codex can call `done` or end its turn without a claim. A missed grasp alone has no automatic termination rule. The guide asks the agent to recover while reliable feedback and useful options remain. |
 | Intervention or fault | A Stop interrupts motion. An unknown outcome, lost controller or other fault can block further actions. Inspect the audit and supervisor exit before attributing an early finish to the clock. |
 

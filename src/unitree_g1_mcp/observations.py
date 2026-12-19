@@ -11,13 +11,8 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from .contracts import CAMERAS, JOINTS, SIDES
+from .tasks import TASKS
 
-# Only reviewed operator goals. Ignore free-form Tips and all upstream task strings.
-TASKS = {
-    "bottle": "Place the bottle upright on the blue mat and release it.",
-    "dial": "Turn the yellow pointer clockwise to the green mark (45° ± 5°), then release.",
-    "drawer": "Open the drawer, place the orange tin inside, then close the drawer.",
-}
 # Only local, reviewed package resources. Never construct a path from a tool or simulator input.
 TASK_GUIDELINES = {
     key: files(__package__).joinpath("guidelines", f"{key}.txt").read_text(encoding="utf-8").strip()
@@ -84,7 +79,7 @@ class State(Reading):
     sequence: int = Field(ge=0)
     remaining_motions: int | None = Field(default=None, ge=0)
     generation: int = Field(ge=0)
-    scene: Literal["bottle", "dial", "drawer"]
+    scene: Literal[*TASKS]
     sensors: Sensors
     busy: bool
     ended: bool

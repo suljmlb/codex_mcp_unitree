@@ -54,11 +54,33 @@ def scene_tree(task, rng):
     world = root.find("worldbody")
     world.remove(world.find("body[@name='transfer_block']"))
     mat = world.find("body[@name='transfer_mat']")
-    if task == "bottle":
+    if task in ("bottle", "navigation"):
         add_bottle(root, world)
-        # The mat and container have disjoint initial footprints on the island.
-        mat.set("pos", string([rng.uniform(2.63, 2.81), rng.uniform(-2.36, -2.26), 0.922]))
-        bottle = shift(world, "bottle", rng.uniform(-0.055, 0.05), rng.uniform(-0.066, 0.027))
+        if task == "navigation":
+            # Across the aisle, out of view at spawn. Keep the whole A4 sheet on
+            # the clear front strip of the counter, away from the sink and toaster.
+            world.remove(mat)
+            shift(world, "toaster_main_group_main", -0.30, 0)
+            paper = ET.SubElement(
+                world,
+                "body",
+                name="green_paper",
+                pos=string([rng.uniform(2.32, 2.78), rng.uniform(-0.53, -0.47), 0.9201]),
+            )
+            ET.SubElement(
+                paper,
+                "geom",
+                name="green_a4",
+                type="box",
+                group="2",
+                size="0.1485 0.105 0.0001",
+                rgba="0.035 0.84 0.12 1",
+            )
+            bottle = shift(world, "bottle", rng.uniform(0.01, 0.06), rng.uniform(-0.01, 0.02))
+        else:
+            # The mat and container have disjoint initial footprints on the island.
+            mat.set("pos", string([rng.uniform(2.63, 2.81), rng.uniform(-2.36, -2.26), 0.922]))
+            bottle = shift(world, "bottle", rng.uniform(-0.055, 0.05), rng.uniform(-0.066, 0.027))
         root.find(".//material[@name='tangerine']").set(
             "rgba", string([0.96, rng.uniform(0.18, 0.57), 0.06, 1])
         )

@@ -1,8 +1,14 @@
 # v0.2 verification · 19 December 2026
 
+## Navigation benchmark
+
+The [navigation task](../README.md#bottle-navigation) passed an offline physics replay with a fixed sequence of commands on seed 7. The isolated controller lifted the bottle, turned until a camera had a clear view of the sheet, walked toward it, placed the bottle and withdrew. All six [private checks](../scripts/navigation.py) passed. This establishes feasibility for one layout. Blind Codex performance on navigation remains unmeasured.
+
+The suite passed 96 project tests and 24 sensor and physics tests. Coverage includes 24 randomized sheet positions, early release, lost grip, edge overhang and placement without prior navigation. The SDK smoke test started an independent navigation simulator, turned without picking up the bottle and submitted an incorrect claim. The observer recorded the failed checks. The MCP withheld the verdict.
+
 ## Original live Codex attempt
 
-These are historical checks from the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle, 30 dial or 60 drawer movements. See the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md#7-evaluation-and-evidence) for subsequent blind trials on all three tasks.
+These are historical checks from the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. See the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md#7-evaluation-and-evidence) for subsequent blind trials on all three tasks.
 
 A signed-in Codex CLI controlled one randomized bottle episode through the restricted MCP. The goal was to release the bottle upright on the blue mat. The acting session received no solution, coordinates, prior attempt or developer messages. It had 180 wall seconds, 12 simulated movements, and the normal Stop and Done operations. The same supervisory process owned the robot, video and private evaluator.
 
@@ -20,7 +26,7 @@ The live attempt used the normal sensor-only controller. After that run, the bri
 
 This was one successful live simulation task. At that stage the other two fixtures had physics and control checks only. No independently held-out room, physical G1, hardware controller or matched physical evaluation was involved. A macOS sandbox on the developer machine and an audit of the tool stream cannot certify what every part of a remote service or a privileged local operator could know.
 
-## Local regression tests
+## Original local regression tests
 
 Apple silicon Mac, Python 3.11, MCP Python SDK 1.30.0 and installed Codex CLI 0.178.0-alpha.5. The reference checkout and runtime dependencies are in the [README](../README.md). The original simulator, harness and their Python environment were left unchanged.
 

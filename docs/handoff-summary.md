@@ -1,6 +1,6 @@
 # Unitree G1 MCP · Handoff summary
 
-19 December 2026 · Simulation v0.2.0 · Tested revision `ccaba1f` on `main`
+19 December 2026 · Simulation v0.2.0 · Original tested revision `ccaba1f` on `main`
 
 The project lives at `/Users/sul_jmlb/Desktop/codex_mcp_unitree` on this Mac.
 
@@ -25,11 +25,15 @@ The [editable guides](../src/unitree_g1_mcp/guidelines/) carry lessons across tr
 | Dial rotation | Use small adjustments and withdraw without disturbing the pointer. Dial 2 reached 45.04° with one open fingertip and stayed there after withdrawal. |
 | Drawer storage | Release the handle before transferring the tin. Retract both arms before walking. Drawer 2 recovered from a miss, retrieved earlier images of the handle, re-grasped it and closed the drawer in 59 of 60 moves. A finger still brushed the handle during a step. |
 
+## New navigation benchmark
+
+[Navigation](../README.md#bottle-navigation) requires carrying a bottle across the aisle to a green A4 sheet on a counter. The paper starts outside the initial view and changes position each episode. This task has its own carrying guide. The bottle must finish upright, released and stationary with its whole base on the paper. A fixed physics replay passed. Blind navigation performance remains unmeasured.
+
 ## How to interpret the results
 
-The first blind batch passed 0/15. Five later attempts timed out during reported connectivity trouble. On [retrying those five layouts](../runs/retry-20261219-660s/report.md), three passed. After revising the guides, [both remaining layouts](../runs/clearance-20261219-660s/report.md) passed their final-state checks, but only Drawer 2 also met the benchmark requirement for a `done` claim. The retries reused selected layouts across revisions. **The current version still needs a fresh blind benchmark.**
+The first blind batch passed 0/15. Five later attempts timed out during reported connectivity trouble. On [retrying those five layouts](../runs/retry-20261219-660s/report.md), three passed. After revising the guides, [both remaining layouts](../runs/clearance-20261219-660s/report.md) passed their final-state checks, but only Drawer 2 also met the benchmark requirement for a `done` claim. The retries reused selected layouts across revisions. In the [three subsequent Astra high trials](../runs/astra-high-20261219-660s/report.md), dial and drawer passed with a claim. Bottle transfer passed the blue-mat check with only partial overlap. Codex withheld its claim.
 
-Automatic trials allow 11 minutes each and 40 bottle, 30 dial or 60 drawer movements. Failed admitted movements count. Observations, rejected requests, `stop` and `done` are free. The latest local verification passed 85 project tests, 15 sensor and physics tests and the offline MCP smoke test.
+Automatic trials allow 11 minutes each and 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. Failed admitted movements count. Observations, rejected requests, `stop` and `done` are free. The latest local verification passed 96 project tests, 24 sensor and physics tests and the offline MCP smoke test.
 
 ## Where to continue
 

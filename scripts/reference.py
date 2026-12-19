@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from unitree_g1_mcp.contracts import GUIDE, INSTRUCTIONS, catalog
+from unitree_g1_mcp.contracts import INSTRUCTIONS, REPOSITION, SHARED_GUIDE, catalog
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 
@@ -23,7 +23,17 @@ def render():
         "",
         INSTRUCTIONS,
         "",
-        GUIDE,
+        SHARED_GUIDE,
+        "",
+        "## Bottle transfer, dial rotation and drawer storage",
+        "",
+        REPOSITION,
+        "",
+        "## Bottle navigation",
+        "",
+        "Follow the [navigation instructions](../src/unitree_g1_mcp/guidelines/navigation.txt) "
+        "from `get_task`. Keep the bottle close with the gripper closed during travel. "
+        "Never use `neutral_pose` while carrying it.",
         "",
         "## Using the readings",
         "",

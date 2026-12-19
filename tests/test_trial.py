@@ -7,7 +7,9 @@ from unittest.mock import Mock
 import pytest
 
 
-@pytest.mark.parametrize("scene,limit", [("bottle", 40), ("dial", 30), ("drawer", 60)])
+@pytest.mark.parametrize(
+    "scene,limit", [("bottle", 40), ("dial", 30), ("drawer", 60), ("navigation", 70)]
+)
 def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene, limit):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     import trial

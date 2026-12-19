@@ -16,10 +16,15 @@ import system0 as wire
 from g1_demo.mac.support import visual_option
 from plant import Plant, objective
 from skydive.episode import Episode, Movie
+from skydive.fixtures import BENCHMARKS
 from skydive.render import robot_geometry
 from skydive.server import Deck, Stopped
 from world import streams
 
+from unitree_g1_mcp.tasks import TASKS
+
+# Register in this process before Episode selects a scene. Unknown keys fall back to bottle.
+BENCHMARKS["navigation"] = ("Bottle navigation", TASKS["navigation"])
 CAMERAS = {"head": "ego", "left_wrist": "left_wrist_rgb", "right_wrist": "right_wrist_rgb"}
 
 

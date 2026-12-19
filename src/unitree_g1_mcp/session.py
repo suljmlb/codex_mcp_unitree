@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageStat
 
 from .audit import Audit
 from .backend import Backend
-from .contracts import CAMERAS, GUIDE, READS, TOOLS, job
+from .contracts import CAMERAS, GUIDE, READS, SHARED_GUIDE, TOOLS, job
 from .observations import TASK_GUIDELINES, TASKS, Blocked, State, check_episode, history_row, images
 
 TOKEN_LIFETIME = 30
@@ -314,7 +314,7 @@ class Session:
                     task=TASKS[state.scene],
                     task_guidelines=TASK_GUIDELINES[state.scene],
                     guide_version=2,
-                    guide=GUIDE,
+                    guide=SHARED_GUIDE if state.scene == "navigation" else GUIDE,
                     actions=self.tools,
                     ended=state.ended,
                 ), {}

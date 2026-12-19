@@ -12,7 +12,7 @@ from actor import PROMPT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
-MOTION_LIMITS = {"bottle": 40, "dial": 30, "drawer": 60}
+MOTION_LIMITS = {"bottle": 40, "dial": 30, "drawer": 60, "navigation": 70}
 SECONDS = 660
 
 

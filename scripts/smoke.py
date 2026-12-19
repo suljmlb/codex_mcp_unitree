@@ -228,6 +228,29 @@ async def smoke():
             end = await invoke(client, "done", observation_id=current["observation_id"])
             assert end["recording"]["status"] == "empty"
             assert viewer.get("/api/state").json()["completion"]["passed"] is False
+    with simulator(port, scene="navigation") as (_, viewer, folder):
+        async with stdio(port) as client:
+            goal = await invoke(client, "get_task")
+            assert "green A4" in goal["task"] and "neutral_pose" in goal["task_guidelines"]
+            assert "set down any carried object" not in goal["guide"]
+            first = await invoke(client, "observe")
+            assert viewer.get("/api/state").json()["benchmark"] == "navigation"
+            # Turning without a pickup cannot earn search or carry credit.
+            scan = await invoke(
+                client,
+                "turn",
+                direction="right",
+                angle_deg=165,
+                observation_id=first["observation_id"],
+            )
+            assert scan["action"]["execution"] == "completed"
+            assert abs(scan["odometry"]["heading_deg"]) > 90
+            end = await invoke(client, "done", observation_id=scan["observation_id"])
+            assert end["ended"] and "passed" not in str(end) and "checks" not in str(end)
+            result = viewer.get("/api/state").json()["completion"]
+            assert result["benchmark"] == "navigation" and not result["passed"]
+            assert not result["checks"]["Paper in camera view while holding the bottle"]
+            decode_clip(folder, end["recording"]["frames"])
     print(
         "PASS stdio, simulator, interrupt, replay, video, restart, empty recording and negative Done"
     )

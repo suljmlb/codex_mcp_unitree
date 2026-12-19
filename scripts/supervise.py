@@ -14,6 +14,8 @@ from pathlib import Path
 from sensor_deck import SensorDeck
 from skydive.server import WEB, handler
 
+from unitree_g1_mcp.tasks import TASKS
+
 ROOT = Path(__file__).resolve().parents[1] / "runs"
 MOTIONS = {"grip", "arm", "jog", "travel", "neutral", "done"}
 
@@ -151,7 +153,7 @@ def main():
         type=int,
         help="Optional limit for one trial. Stop and Done remain available.",
     )
-    parser.add_argument("--scene", choices=("bottle", "dial", "drawer"), default="bottle")
+    parser.add_argument("--scene", choices=tuple(TASKS), default="bottle")
     parser.add_argument(
         "--seed",
         type=int,

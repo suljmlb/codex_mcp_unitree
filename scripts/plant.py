@@ -20,6 +20,7 @@ from g1_demo.mac.dex1 import Dex1Hands
 from g1_demo.mac.gear_wbc import onnx_paths
 from g1_demo.mac.support import place
 from g1_demo.robot_functions import RobotFell
+from navigation import NavigationEvaluator
 from skydive.scoring import Evaluator
 from world import load, nominal_robot
 
@@ -208,7 +209,7 @@ class Plant:
             reset=lambda: None,
         )
         place(m, d, setup, *spawn, hands)
-        self.evaluator = Evaluator(task, m)
+        self.evaluator = NavigationEvaluator(m) if task == "navigation" else Evaluator(task, m)
         self.calls = 0
         self.fallen = False
         self.on_step = None

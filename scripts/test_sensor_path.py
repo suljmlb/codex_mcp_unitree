@@ -2,16 +2,19 @@
 
 import socket
 import subprocess
+from copy import copy
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 import arm_feedback
+import mujoco as mj
 import numpy as np
 import pytest
 import system0 as ctrl
 import world
 from g1_demo.mac import gear_wbc
+from navigation import NavigationEvaluator
 from plant import EMPTY, Plant, Transducers, Worker, objective, stage, worker_command
 from scipy.spatial.transform import Rotation
 from sensor_deck import SensorDeck, expose
@@ -289,7 +292,7 @@ def test_replay_and_estimated_tilt(tmp_path):
         w.close()
 
 
-@pytest.mark.parametrize("task", ["bottle", "dial", "drawer"])
+@pytest.mark.parametrize("task", ["bottle", "dial", "drawer", "navigation"])
 def test_randomized_physics(task):
     def tree(seed):
         return ET.tostring(world.scene_tree(task, world.streams(seed)[1][0]))
@@ -335,5 +338,95 @@ def test_tracking_and_gait():
             p.step()
         assert not p.fallen and p.data.body("pelvis").xpos[2] > 0.45
         print("Independent lift check (cm)", round(100 * lift, 2), "odometry", after["odometry"])
+    finally:
+        p.worker.close()
+
+
+def test_navigation_paper_is_a4_on_clear_counter():
+    centres = []
+    for seed in range(24):
+        root = world.scene_tree("navigation", world.streams(seed)[1][0])
+        assert root.find(".//body[@name='transfer_mat']") is None
+        paper = root.find(".//body[@name='green_paper']")
+        face = paper.find("geom[@name='green_a4']")
+        x, y, z = np.fromstring(paper.get("pos"), sep=" ")
+        w, h, thickness = np.fromstring(face.get("size"), sep=" ")
+        assert np.allclose([2 * w, 2 * h], [0.297, 0.210])
+        assert 2.1 < x - w < x + w < 2.95 and -0.65 < y - h < y + h < -0.35
+        assert z - thickness == pytest.approx(0.92)
+        centres.append((x, y))
+    assert len(set(centres)) == len(centres)
+    assert np.ptp(centres, axis=0)[0] > 0.3
+
+
+def test_navigation_rejects_shortcuts_and_edge_contact():
+    m, _ = world.load("navigation", world.streams(22)[1][0])
+    d = mj.MjData(m)
+    score = NavigationEvaluator(m)
+    mj.mj_forward(m, d)
+    target = d.geom("green_a4").xpos.copy()
+    half = m.geom("green_a4").size
+    radius, height, _ = m.geom("bottle_barrel").size
+    bottle = d.joint("bottle_free")
+
+    def place_on_paper(dx):
+        bottle.qpos[:3] = target + [dx, 0, half[2] + height - 0.00001]
+        mj.mj_forward(m, d)
+        return score.result(d)
+
+    # Even perfect placement without the preceding actions cannot pass.
+    result = place_on_paper(0)
+    assert not result["passed"] and result["checks"]["Whole bottle base supported on the paper"]
+    score.picked = score.sighted = score.carried = True
+    assert score.result(d)["passed"]
+    # The base still touches the sheet but overhangs by 1 cm.
+    assert not place_on_paper(half[0] - radius + 0.01)["passed"]
+    assert any({a, b} == {score.barrel, score.paper} for a, b in d.contact.geom)
+    assert place_on_paper(0)["passed"]
+    bottle.qvel[0] = 0.2
+    assert not score.result(d)["passed"]
+
+
+def test_navigation_physical_carry():
+    """Open-loop regression on one layout, never loaded by the actor or worker."""
+    p = Plant("navigation", *world.streams(7)[1][:2])
+    score = p.evaluator
+
+    def arm(direction, amount):
+        p.execute(dict(type="arm", side="right", direction=direction, frame="robot", amount=amount))
+
+    try:
+        assert not score.in_view(p.data)
+        arm("up", 6)
+        p.execute(dict(type="jog", joint="right_wrist_roll", degrees=12))
+        arm("right", 7)
+        for cm in (12, 5, 2, 1):
+            arm("forward", cm)
+        p.execute(dict(type="grip", side="right", closure=1))
+        assert not score.picked
+        arm("up", 5)
+        arm("back", 6)
+        assert score.picked and not score.sighted
+        for _ in range(2):
+            p.execute(dict(type="travel", direction="turn_right", amount=85))
+        assert score.sighted and score.in_view(p.data) and not score.carried
+        # Replay a lost grip to a separate scorer, without changing the live plant.
+        dropped = copy(score)
+        empty = mj.MjData(p.model)
+        empty.time = p.data.time + 0.2
+        mj.mj_forward(p.model, empty)
+        dropped.observe(empty)
+        assert not dropped.carrying and dropped.distance_at_sighting is None
+        p.execute(dict(type="travel", direction="forward", amount=68))
+        dropped.observe(p.data)
+        assert not dropped.carried
+        assert score.carried
+        arm("down", 4.5)
+        assert not score.result(p.data)["passed"]
+        p.execute(dict(type="grip", side="right", closure=0))
+        arm("back", 8)
+        for _ in range(50):
+            p.step()
+        assert score.result(p.data)["passed"] and not p.fallen
     finally:
         p.worker.close()

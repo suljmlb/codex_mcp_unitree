@@ -21,7 +21,7 @@ cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
 ./simulate
 ```
 
-The default task uses a bottle. Use `./simulate --scene dial` or `./simulate --scene drawer` for another task. The layout changes on each launch. The optional operator flag `--seed 123` repeats setup for debugging. The optional `--max-motions 20` caps admitted movements. Timing and model decisions can still vary.
+The default task uses a bottle and a blue mat. Other choices are `./simulate --scene dial`, `./simulate --scene drawer` and `./simulate --scene navigation`. The layout changes on each launch. The optional operator flag `--seed 123` repeats setup for debugging. The optional `--max-motions 20` caps admitted movements. Timing and model decisions can still vary.
 
 Open the private observer link yourself to watch, view History and interrupt movement with **Stop action** or Esc. Keep the link, project, operator screen, this README and run files away from the acting model. Browser controls other than Stop are locked. Leave the simulator running.
 
@@ -42,13 +42,28 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 The shared [recovery instructions](src/unitree_g1_mcp/guidelines/recovery.txt) are included in `guide` for every task. After a confirmed miss, inspect fresh views and try an adjusted approach while feedback remains reliable. A prediction about running out of moves is insufficient reason to quit. Unknown command outcomes and operator stops still take precedence.
 
-Before walking or turning, the shared guide calls for setting down any carried object, releasing handles and returning both arms to the ready pose. `neutral_pose` opens both grippers, so the agent must first check that both hands are empty and the path is clear. For transfers, the agent checks the grip with a small test lift, then raises the object enough to clear the surface and any obstacles along the route.
+For the three stationary tasks, the [repositioning guide](src/unitree_g1_mcp/guidelines/reposition.txt) calls for setting down any carried object, releasing handles and returning both arms to the ready pose before stepping. Navigation requires carrying the bottle while walking, so it has separate travel instructions. **`neutral_pose` opens both grippers.** Use it only with empty hands and a clear path.
 
 * [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and shortens each reach near the bottle. During transfer, the agent checks for several centimetres of clearance below the bottle and verifies that the base rests flat before release.
 * [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
 * [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle. The agent releases the handle before repositioning or transferring the tin, clears the rim during transfer and re-grasps from a settled stance after placement.
+* [Bottle navigation](src/unitree_g1_mcp/guidelines/navigation.txt) asks the agent to pick up the bottle, turn to find the green A4 sheet, carry the bottle with bent elbows, then place it upright on the sheet.
 
 Edit the packaged text files before launching a new session. Keep them independent of any layout, private simulator data or previous run. Rebuild the wheel if using a packaged installation.
+
+## Bottle navigation
+
+Start the simulator with `./simulate --scene navigation` and use `./pilot --act` in a second terminal. For one automatic attempt run the following command on its own.
+
+```sh
+.venv/bin/python scripts/trial.py --live --scene navigation
+```
+
+The bottle starts on the island in front of the robot. A flat green A4 sheet (297 × 210 mm) sits across the aisle, out of the starting view and beyond arm's reach. Each launch samples a new centre within a 46 × 6 cm patch of clear counter. The paper stays fixed during the episode. Only the operator can set a replay seed.
+
+The [private evaluator](scripts/navigation.py) checks for a two-finger lift near the pickup point, then a clear line of sight to the sheet's centre from an RGB camera. This measures visibility. It cannot establish what the agent recognized. From that sighting the robot must move at least 40 cm closer while maintaining its grasp. At `done`, the whole base must fit on the paper and touch it. The bottle must be upright, released and at rest. A bottle overlapping the edge fails. The original blue-mat test keeps its existing scoring rule.
+
+The goal and guide give the actor no target location, route or intermediate score. The simulator checks visibility and contact privately. The MCP tools, RGB inputs and System 0 controls are unchanged.
 
 ## Camera inputs
 
@@ -56,13 +71,14 @@ All three cameras supply RGB only. Depth and segmentation rendering are disabled
 
 ## One bounded live trial
 
-From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. Each automated trial allows **eleven minutes (660 seconds)** and a task-specific movement budget.
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial`, `--scene drawer` or `--scene navigation` to change the task. Each automated trial allows **eleven minutes (660 seconds)** and a task-specific movement budget.
 
 | Task | Admitted movements |
 | --- | ---: |
 | Bottle transfer | 40 |
 | Dial rotation | 30 |
 | Drawer storage | 60 |
+| Bottle navigation | 70 |
 
 The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. The launcher scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 

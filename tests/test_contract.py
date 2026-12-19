@@ -61,7 +61,7 @@ async def invoke(rig, tool, *, error=None, **args):
     return data
 
 
-@pytest.mark.parametrize("scene", ["bottle", "dial", "drawer"])
+@pytest.mark.parametrize("scene", ["bottle", "dial", "drawer", "navigation"])
 async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
     rig.backend.raw.update(benchmark=scene, task_guidelines=SECRET)
     data = await invoke(rig, "get_task")
@@ -72,6 +72,13 @@ async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
     recovery = files("unitree_g1_mcp").joinpath("guidelines", "recovery.txt")
     shared = recovery.read_text(encoding="utf-8").strip()
     assert shared and shared in data["guide"]
+    if scene == "navigation":
+        assert "green A4" in data["task"]
+        assert "set down any carried object" not in data["guide"]
+        assert "Never use neutral_pose while carrying" in guide
+        assert "estimated_displacement_cm" in data["guide"]
+    else:
+        assert "set down any carried object" in data["guide"]
     assert not rig.backend.posts
 
 
