@@ -19,7 +19,7 @@ cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
 ./simulate
 ```
 
-The default task uses a bottle. Use `./simulate --scene dial` or `./simulate --scene drawer` for another task. The layout changes on each launch. The optional operator flag `--seed 123` repeats setup for debugging. The optional `--max-motions 12` caps admitted movements. Timing and model decisions can still vary.
+The default task uses a bottle. Use `./simulate --scene dial` or `./simulate --scene drawer` for another task. The layout changes on each launch. The optional operator flag `--seed 123` repeats setup for debugging. The optional `--max-motions 20` caps admitted movements. Timing and model decisions can still vary.
 
 Open the private observer link yourself to watch, view History and interrupt movement with **Stop action** or Esc. Keep the link, project, operator screen, this README and run files away from the acting model. Browser controls other than Stop are locked. Leave the simulator running.
 
@@ -34,9 +34,13 @@ Follow the Codex device sign-in for this temporary profile. The interactive CLI 
 
 Exit the pilot to detach. No permanent registration is made. Gravity, balancing, any admitted action and recording can continue after disconnect. Use the observer to interrupt movement. End the simulator with Control-C and wait for recording to finish. Done is terminal and hides the verdict. Start a fresh simulator for the next attempt.
 
+## Camera inputs
+
+All three cameras supply RGB only. Depth and segmentation rendering are disabled. The simulator rejects frames outside the 640 × 360, three-channel, 8-bit format before producing observations, history or video. The bridge accepts only RGB JPEGs from the head and two wrist cameras. System 0 uses inertial and motor measurements and has no camera stream.
+
 ## One bounded live trial
 
-From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. It limits the CLI to 180 seconds and admits at most 12 simulated movements. Stop and Done remain available. It scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. The trial allows **five minutes (300 seconds) and 20 simulated movements**. The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. It scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 
 The CLI ignores user configuration, uses an ephemeral session and writes its working database and log inside a temporary folder. Access to the existing Codex home is limited to the CLI's login and installation ID. The interactive pilot avoids this exception by signing in again. Both approaches use a local macOS sandbox. See [isolation limits](docs/boundary.md) before interpreting results.
 

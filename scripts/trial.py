@@ -12,8 +12,8 @@ from actor import PROMPT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
-LIMIT = 12
-SECONDS = 180
+LIMIT = 20
+SECONDS = 300
 
 
 def account_profile(folder, cli, home):
@@ -126,7 +126,10 @@ if __name__ == "__main__":
     mode.add_argument(
         "--live",
         action="store_true",
-        help="Send simulated RGB, readings and the task to Codex using your account, with up to 12 simulated motions approved for this run",
+        help=(
+            "Send simulated RGB, readings and the task to Codex using your account. "
+            f"Allow at most {LIMIT} simulated movements and {SECONDS} seconds per trial."
+        ),
     )
     options = parser.parse_args()
     home = check_login()

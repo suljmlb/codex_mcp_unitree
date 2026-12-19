@@ -106,6 +106,20 @@ def test_sensor_channel():
         )
 
 
+@pytest.mark.parametrize(
+    "shape,dtype",
+    [
+        ((360, 640), np.float32),  # Depth
+        ((360, 640, 4), np.uint8),  # Extra channel
+        ((360, 640, 2), np.int32),  # Segmentation
+        ((360, 640, 3), np.float32),  # Not RGB8
+    ],
+)
+def test_optics_reject_non_rgb8(shape, dtype):
+    with pytest.raises(ValueError, match="RGB8"):
+        expose(np.zeros(shape, dtype=dtype), np.random.default_rng(4))
+
+
 def test_optical_noise():
     rng = world.streams(4)[1][-1]
     image = np.full((360, 640, 3), 120, dtype=np.uint8)

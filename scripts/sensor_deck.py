@@ -65,6 +65,8 @@ class Observer:
 
 def expose(rgb, rng):
     # This is an optical sensor model, applied before any live, stored or video output.
+    if rgb.shape != (360, 640, 3) or rgb.dtype != np.uint8:
+        raise ValueError("Expected a 640 by 360 RGB8 camera frame")
     rgb = cv2.GaussianBlur(rgb, (3, 3), 0.65)
     noise = rng.normal(0, 2.2, rgb.shape).astype(np.int16)
     return np.clip(rgb.astype(np.int16) + noise, 0, 255).astype(np.uint8)
