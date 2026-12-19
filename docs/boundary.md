@@ -1,0 +1,39 @@
+# Observation boundary and transfer gaps
+
+## What the acting model can get from this MCP
+
+The camera names always appear in the order `head`, `left_wrist`, `right_wrist`. Each image is a decoded and freshly encoded 640 × 360 RGB JPEG. Only the camera pixels survive. The head and both wrist images share a capture time. The 29 joint angles, two jaw gaps and leg/gyro odometry come from a separate state sample. The result gives both simulated timestamps in seconds since settling and their skew. Operator goals come from a reviewed static list. The server ignores free-form console tasks, Tips, notes, command output and error messages.
+
+History searches only the public projection of current-episode rows. Private notes cannot be inferred through the number of search hits. Rows have random session-local handles. Their photographs and measurements are historical and cannot authorize actions. There is no cross-episode memory, annotation, raw HTTP, arbitrary path, Python, cell, global pose, force, task selection, reset, pause, recording management or score tool. Done acknowledges the claim and clip status. Only the operator can see the verdict.
+
+## Action contract
+
+1. A new observation replaces the prior live ID. A movement or Done consumes it before preflight. Unknown IDs never issue a POST. Live IDs expire after 30 wall seconds. A separate camera read can reopen the cached image without extending validity.
+2. Immediately before acting, the server checks another live set. It rejects changes over 5° in any joint, 4 mm in either gap, 3 cm estimated translation, 4° estimated heading or a mean luminance difference over 12 on any 64 × 36 thumbnail. These are development thresholds. Small, local or occluded movements can go undetected. This comparison is unrelated to scene identity or scoring.
+3. The server logs dispatch before posting once. A request expires after two wall seconds in transit. The supervisor checks the expected sequence and Stop generation at admission, and denies competing browser commands. One file lock excludes another cooperating bridge process. Stop takes a separate path and does not require camera feedback, an ID or a functioning log. The operator can stop even if the client serializes tool calls.
+4. The bridge waits for the admitted sequence, matching command and terminal status. It waits up to 25 s for motion, then up to 4 s for a camera set at or after the fixed terminal time. It rechecks state and accepts at most 0.5 s of simulated skew. JPEG corruption, repeated identical views or missing sensors fail closed. A completed command can include an early stop or partial displacement. No distance is inferred from a requested distance. Travel changes are estimates in the initial odometry frame. Wrapped heading differences near 180° are ambiguous.
+5. A lost reply, cancellation during execution or ambiguous completion blocks further motion in that session. The bridge attempts an interrupt on uncertain movement. A post-motion camera failure preserves the receipt. Inspect it and observe again. Session restart generates new handles and never replays a command. If a process dies abruptly, an admitted action may still finish. The operator must reconcile an uncertain run before reconnecting. The simulator keeps balancing during delays and finalizes its own recording on Done or normal operator shutdown.
+6. Done closes the action channel and waits up to 12 s for recording finalization. A missing or failed recording is separate from the private verdict. The total tool deadline is 48 s. A run with no executed movement can have an empty recording.
+
+## Simulator assumptions
+
+| Channel | Current implementation and remaining work |
+| --- | --- |
+| Vision | Synthetic RGB from fixed onboard cameras. No depth, segmentation, raycasts, overhead frames or projection aids. Calibrate physical mounts, intrinsics, image orientation, distortion, motion blur, exposure, occlusion, compression, delay and clock alignment. |
+| Joint and jaw sensing | Ideal simulated positions rounded to 0.001° and a closure-derived gap rounded to mm. Validate actual encoders, gripper variant, gap calibration, noise, compliance and backlash. No physical tactile signal has been established. |
+| Base estimate | Only the leg encoder and gyro estimator is shown. It starts from flat soles and known leg kinematics and can drift. There is no privileged localization correction in that report. Verify startup conditions, mounting, gyro bias and slip on hardware. |
+| System 0 | The existing 50 Hz SONIC-Gear Balance/Walk ONNX policies control 15 lower-body and waist joints under 500 Hz MuJoCo dynamics. Local arm IK, PD, gravity compensation and Dex1 actuation are separate. The policy and servo can use ideal simulated orientation, base pose and yaw. A future real controller must provide validated equivalents. |
+| Manipulation | The upstream arm primitive uses simulated wrist pose, pelvis yaw and solver contact forces for tracking, sag compensation and early exits. Grip uses a fixed internal console action. Force, contact identity and actual wrist displacement never reach Codex as fields. Duration and observed movement can still reflect those dependencies. |
+| Travel and faults | The upstream travel servo uses simulated pelvis position and yaw internally. The controller uses simulated fall and tracking checks. Errors become coarse codes. These behaviors can indirectly influence the trajectory and action timing. |
+| Tasks | Three reviewed, fixed layouts are enabled. The coffee scene is excluded because its lamp encodes an evaluator flag in RGB. The remaining layouts are familiar development fixtures. Novel layouts, feasibility checks, held-out seeds, physical indicators and object variability require separate validation. |
+| Timing, Stop and Done | The simulator can freeze time after Done. A physical robot cannot. Neither Stop nor Done has hardware safety authority. The clip drops idle frames. Use the private timeline when measuring elapsed time. |
+
+## Scope of isolation
+
+The supervisor, adapter, local user, operator browser and audit store are trusted. The loopback listener requires separate bridge and viewer capabilities. The launcher reduces unrelated tools and verifies named MCP registrations for the interactive session. An OS process with the operator's privileges can still read files, attach to other services or change the client. The viewer has private telemetry. A Codex profile may supply context, system tools, chat history or external capabilities. The logs show MCP traffic only. No claim of blind evaluation follows from them.
+
+For a measured trial, keep the simulator, controller, source, developer evidence, operator interface, credentials and scorer outside the actor's environment. Use an independent restricted gateway and a separate locked-down actor with only the approved tools. Deny general network, shell, file access, browser, clipboard, other connectors and prior memory. Verify denial with harmless private canaries and a decoy endpoint. Freeze model, schemas, goal, layout, controller and budgets. Include failed and aborted attempts and compare claims with independent outcomes. The current local process arrangement does not implement that infrastructure.
+
+## Hardware boundary
+
+No device SDK is linked. The [backend protocol](../src/unitree_g1_mcp/backend.py) is a starting point for replay and adapter work. It currently assumes a simulator episode, its lifecycle and its command vocabulary. Do not point the HTTP client at a physical robot. First validate timestamped sensor replay, then supervised read-only sensing. Physical control would require separate engineering and authorization, including locally enforced command expiry, balance, force and collision limits, arbitration, communication-loss behavior, an independent stop and a hardware-specific risk assessment. This version has no mechanism for Codex to enable hardware.

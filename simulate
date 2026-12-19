@@ -1,0 +1,10 @@
+#!/bin/zsh
+# Use the console's runtime without installing anything into it.
+set -eu
+cd "${0:A:h}"
+export G1_HARNESS="${G1_HARNESS:-$HOME/.codex/worktrees/g1-cross-episode/astra-robot-harness}"
+export G1_THREE="${G1_THREE:-$HOME/Desktop/homebody-stanford/homebody/docs/scripts}"
+export G1_CONSOLE="${G1_CONSOLE:-$HOME/Desktop/unitree_skydive}"
+export PYTHONPATH="$G1_CONSOLE:$G1_HARNESS/src"
+export MUJOCO_GL=cgl PYTHONDONTWRITEBYTECODE=1
+exec "${G1_PYTHON:-$G1_HARNESS/.venv-mac/bin/python}" scripts/supervise.py "$@"

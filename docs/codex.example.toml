@@ -1,0 +1,6 @@
+# Optional developer registration. Choose this OR the per-invocation pilot.
+[mcp_servers.unitree-g1-sim]
+command = "/Users/sul_jmlb/Desktop/codex_mcp_unitree/.venv/bin/python"
+args = ["-m", "unitree_g1_mcp", "--sim-port", "8771"]
+startup_timeout_sec = 15
+tool_timeout_sec = 60

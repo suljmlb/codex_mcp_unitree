@@ -1,0 +1,442 @@
+[
+  {
+    "name": "get_task",
+    "description": "Read this episode's task, sensor limits and procedure before operating.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Empty",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "observe",
+    "description": "Get three fresh, labeled RGB views, readings, last receipt and a new single-use live ID. Supersedes the previous ID.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Empty",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "view_camera",
+    "description": "Reopen one RGB view from the latest immutable live observation. Does not refresh the ID.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "camera": {
+          "enum": [
+            "head",
+            "left_wrist",
+            "right_wrist"
+          ],
+          "title": "Camera",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_id",
+        "camera"
+      ],
+      "title": "View",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "move_arm",
+    "description": "Move one grip centre 0.1–25 cm relative to initial robot heading and vertical (default) or initial wrist axes. Tries to keep orientation. Check for partial movement. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "forward",
+            "back",
+            "left",
+            "right",
+            "up",
+            "down"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "distance_cm": {
+          "maximum": 25,
+          "minimum": 0.1,
+          "title": "Distance Cm",
+          "type": "number"
+        },
+        "frame": {
+          "default": "robot",
+          "enum": [
+            "robot",
+            "wrist"
+          ],
+          "title": "Frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_id",
+        "side",
+        "direction",
+        "distance_cm"
+      ],
+      "title": "Move",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "jog_arm",
+    "description": "Adjust one arm joint by a signed nonzero increment of up to 15 degrees. Wrist rotation can translate fingertips. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "joint": {
+          "enum": [
+            "left_shoulder_pitch",
+            "left_shoulder_roll",
+            "left_shoulder_yaw",
+            "left_elbow",
+            "left_wrist_roll",
+            "left_wrist_pitch",
+            "left_wrist_yaw",
+            "right_shoulder_pitch",
+            "right_shoulder_roll",
+            "right_shoulder_yaw",
+            "right_elbow",
+            "right_wrist_roll",
+            "right_wrist_pitch",
+            "right_wrist_yaw"
+          ],
+          "title": "Joint",
+          "type": "string"
+        },
+        "delta_deg": {
+          "maximum": 15,
+          "minimum": -15,
+          "not": {
+            "const": 0
+          },
+          "title": "Delta Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "observation_id",
+        "joint",
+        "delta_deg"
+      ],
+      "title": "Jog",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "grip",
+    "description": "Open or close one jaw pair. Compare gap_mm before and after, and check retention in RGB. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "position": {
+          "enum": [
+            "open",
+            "close"
+          ],
+          "title": "Position",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_id",
+        "side",
+        "position"
+      ],
+      "title": "Grip",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "walk",
+    "description": "Walk 5–100 cm relative to starting heading, holding arm targets relative to torso. Check clearance first. Expect sway, slip and overshoot. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "forward",
+            "back",
+            "left",
+            "right"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "distance_cm": {
+          "maximum": 100,
+          "minimum": 5,
+          "title": "Distance Cm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "observation_id",
+        "direction",
+        "distance_cm"
+      ],
+      "title": "Walk",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "turn",
+    "description": "Turn left or right by a positive 5–180 degrees in place. Check clearance and estimated odometry change. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "angle_deg": {
+          "maximum": 180,
+          "minimum": 5,
+          "title": "Angle Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "observation_id",
+        "direction",
+        "angle_deg"
+      ],
+      "title": "Turn",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "neutral_pose",
+    "description": "Return to ready stance in place and OPEN BOTH GRIPPERS. Can drop objects. Requires explicit true. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "confirm_open_both": {
+          "const": true,
+          "title": "Confirm Open Both",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "observation_id",
+        "confirm_open_both"
+      ],
+      "title": "Neutral",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "stop",
+    "description": "Interrupt current movement and invalidate the live ID. Balance and gravity continue. This is a software interrupt only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Empty",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search_history",
+    "description": "Search this episode's time, actions, changes and odometry by all words. Newest first, 12 per page. Small movements may leave no entry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "default": "",
+          "maxLength": 240,
+          "title": "Query",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "title": "Search",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "inspect_history",
+    "description": "Open one historical handle with synchronized readings and three RGB photos. Cannot authorize motion.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Handle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "title": "Inspect",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "done",
+    "description": "Submit a final claim after visually verifying the task. Ends movement permanently and finalizes recording. No verdict is returned.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "observation_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_id"
+      ],
+      "title": "Live",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  }
+]

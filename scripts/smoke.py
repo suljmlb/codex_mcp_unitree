@@ -1,0 +1,218 @@
+"""Opt-in end-to-end regression with a disposable simulator and the official SDK client."""
+
+import asyncio
+import base64
+import io
+import json
+import socket
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
+
+import httpx
+import imageio_ffmpeg
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from PIL import Image
+
+from unitree_g1_mcp.contracts import CAMERAS, TOOLS
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@contextmanager
+def simulator(port=None):
+    if port is None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+    descriptor = ROOT / "runs" / f"{port}.json"
+    assert not descriptor.exists()
+    child = subprocess.Popen(
+        [str(ROOT / "simulate"), "--port", str(port)], cwd=ROOT, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        deadline = time.monotonic() + 60
+        while not descriptor.exists():
+            if child.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("No supervised simulator")
+            time.sleep(0.05)
+        folder = ROOT / "runs" / json.loads(descriptor.read_text())["run"]
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as viewer:
+            assert viewer.get("/api/state").status_code == 403
+            assert viewer.post("/api/action", json={"type": "neutral"}).status_code == 403
+            while True:
+                line = child.stdout.readline()
+                if not line:
+                    raise RuntimeError("Missing viewer")
+                if "/watch/" in line:
+                    break
+            link = line.split()[-1]
+            assert viewer.get(link, follow_redirects=True).status_code == 200
+            assert viewer.get("/api/state").status_code == 200
+            viewer.headers["Origin"] = f"http://127.0.0.1:{port}"
+            assert viewer.post("/api/action", json={"type": "neutral"}).status_code == 403
+            print("Isolated simulator ready", folder.name, flush=True)
+            yield port, viewer, folder
+    finally:
+        if child.poll() is None:
+            child.terminate()
+        child.wait(timeout=20)
+
+
+@asynccontextmanager
+async def stdio(port):
+    params = StdioServerParameters(
+        command=sys.executable, args=["-m", "unitree_g1_mcp", "--sim-port", str(port)]
+    )
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+        discovered = (await client.list_tools()).tools
+        assert {t.name for t in discovered} == set(TOOLS)
+        yield client
+
+
+def check(data, content):
+    assert data["image_order"] == list(CAMERAS)
+    assert len(content) == 7
+    for i, name in enumerate(CAMERAS):
+        label, block = content[2 * i + 1 : 2 * i + 3]
+        assert label["text"].startswith(name + " RGB")
+        assert block["type"] == "image" and block["mimeType"] == "image/jpeg"
+        with Image.open(io.BytesIO(base64.b64decode(block["data"], validate=True))) as img:
+            assert img.size == (640, 360) and img.mode == "RGB"
+            img.load()
+
+
+async def invoke(client, name, *, error=None, **args):
+    res = await client.call_tool(name, args)
+    data = json.loads(res.content[0].text)
+    if error:
+        assert res.isError and data["error"] == error, data
+        return data
+    assert not res.isError, data
+    if "image_order" in data and name != "view_camera":
+        check(data, [x.model_dump() for x in res.content])
+    if "gap_mm" in data:
+        print(name, data["gap_mm"], data["image_time_s"], flush=True)
+    return data
+
+
+def decode_clip(folder, count):
+    [movie] = (folder / "recordings").glob("*.mp4")
+    stream = imageio_ffmpeg.read_frames(str(movie))
+    assert next(stream)["size"] == (960, 360)
+    actual = sum(1 for _ in stream)
+    assert actual == count and count > 0
+    print("Decoded", actual, "video frames", flush=True)
+
+
+async def smoke():
+    with simulator() as (port, viewer, folder):
+        async with stdio(port) as client:
+            await invoke(client, "get_task")
+            stale = await invoke(client, "observe")
+            assert viewer.post("/api/action", json={"type": "stop"}).status_code == 200
+            await invoke(
+                client,
+                "grip",
+                side="left",
+                position="close",
+                observation_id=stale["observation_id"],
+                error="stale_observation",
+            )
+            assert viewer.get("/api/state").json()["sequence"] == 0
+            await asyncio.sleep(2.2)  # Exercise the idle renderer wake-up.
+            first = await invoke(client, "observe")
+            assert first["image_time_s"] > stale["image_time_s"]
+            current = first
+
+            async def move(name, **args):
+                nonlocal current
+                old = current
+                current = await invoke(client, name, observation_id=old["observation_id"], **args)
+                assert current["action"]["execution"] == "completed", current
+                assert current["image_time_s"] > old["image_time_s"]
+                return current
+
+            await move("grip", side="left", position="close")
+            assert current["gap_mm"]["left"] < first["gap_mm"]["left"]
+            assert viewer.get("/api/state").json()["hands"]["left"]["gap"] < 20
+            await invoke(
+                client,
+                "grip",
+                side="left",
+                position="close",
+                observation_id=first["observation_id"],
+                error="stale_observation",
+            )
+            await move("grip", side="left", position="open")
+            assert current["gap_mm"]["left"] > 80
+            rows = await invoke(client, "search_history", query="gripper")
+            assert rows["count"] >= 1
+            row = rows["rows"][0]
+            hist = await invoke(client, "inspect_history", handle=row["handle"])
+            assert hist["source"] == "history" and "observation_id" not in hist
+            await move("move_arm", side="left", direction="up", distance_cm=2)
+            await move("move_arm", side="right", direction="up", frame="wrist", distance_cm=2)
+            await move("jog_arm", joint="right_wrist_pitch", delta_deg=-5)
+            await move("walk", direction="back", distance_cm=10)
+            await move("turn", direction="left", angle_deg=10)
+            await move("neutral_pose", confirm_open_both=True)
+            action = asyncio.create_task(
+                invoke(
+                    client,
+                    "move_arm",
+                    observation_id=current["observation_id"],
+                    side="left",
+                    direction="up",
+                    distance_cm=15,
+                )
+            )
+            for _ in range(100):
+                if viewer.get("/api/state").json()["active"] == "arm":
+                    break
+                await asyncio.sleep(0.03)
+            stop = await invoke(client, "stop")
+            interrupted = await action
+            assert stop["interrupted"] and interrupted["action"]["execution"] == "stopped"
+            print("Interrupt confirmed", flush=True)
+            await asyncio.sleep(0.3)
+            current = await invoke(client, "observe")
+            assert current["state_time_s"] > interrupted["state_time_s"]
+            end = await invoke(client, "done", observation_id=current["observation_id"])
+            assert end["ended"] and "passed" not in str(end)
+            assert viewer.get("/api/state").json()["completion"]["passed"] is False
+            for tool, args in [("done", {}), ("grip", dict(side="left", position="close"))]:
+                await invoke(
+                    client,
+                    tool,
+                    error="episode_ended",
+                    observation_id=current["observation_id"],
+                    **args,
+                )
+            assert end["recording"]["status"] == "saved"
+            decode_clip(folder, end["recording"]["frames"])
+
+        async with stdio(port) as client:
+            assert (await invoke(client, "get_task"))["ended"]
+            await invoke(client, "observe", error="episode_ended")
+            await invoke(client, "inspect_history", handle=row["handle"], error="unknown_handle")
+    with simulator(port) as (_, viewer, folder):
+        async with stdio(port) as client:
+            current = await invoke(client, "observe")
+            await invoke(
+                client, "done", observation_id=first["observation_id"], error="stale_observation"
+            )
+            end = await invoke(client, "done", observation_id=current["observation_id"])
+            assert end["recording"]["status"] == "empty"
+            assert viewer.get("/api/state").json()["completion"]["passed"] is False
+    print(
+        "PASS stdio, simulator, interrupt, replay, video, restart, empty recording and negative Done"
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(smoke())

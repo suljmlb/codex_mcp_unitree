@@ -1,0 +1,60 @@
+"""Export only the reviewed MCP registry and the public agent instructions."""
+
+import json
+from pathlib import Path
+
+from unitree_g1_mcp.contracts import GUIDE, INSTRUCTIONS, catalog
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+
+
+def render():
+    tools = catalog()
+    schema = (
+        json.dumps(
+            [t.model_dump(mode="json", exclude_none=True) for t in tools],
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n"
+    )
+    lines = [
+        "# G1 operating guide",
+        "",
+        INSTRUCTIONS,
+        "",
+        GUIDE,
+        "",
+        "## Using the readings",
+        "",
+        "Check the head view for the wider scene. The two wrist views show the area near each gripper. "
+        "All three images are RGB, ordered head, left wrist, right wrist. No depth or force channel is available. "
+        "If a view is missing, use `view_camera` for that same live ID. If feedback remains incomplete, stop.",
+        "",
+        "Use `observe` after a stale ID or missing frame. Use only a new live observation to authorize movement. "
+        "If an action reports `failed` or `stopped`, inspect its measured effects. If it reports `unknown`, "
+        "stop and ask the operator to reconcile the run. Do not replay the request. "
+        "An operator owns recording. A claim ends the episode even if it is mistaken.",
+        "",
+        "History saves a checkpoint after a cumulative change of 4° in a joint, 6 mm in a jaw gap, "
+        "5 cm in position or 6° in heading. Search by words such as `gripper` or `right_wrist_pitch`. "
+        "Use an empty query for all rows. Advance offset by 12 for the next page.",
+        "",
+        "## Tools",
+        "",
+        "Use only the tools available in the current session. A sensor check omits every action tool.",
+        "",
+    ]
+    for tool in tools:
+        spec = tool.inputSchema
+        fields = [k if k in spec.get("required", []) else k + "?" for k in spec["properties"]]
+        lines.append(f"- **`{tool.name}({', '.join(fields)})`** {tool.description}")
+    lines.extend(
+        ["", "A question mark marks an optional argument. [Full input schemas](tools.json)", ""]
+    )
+    return {"tools.json": schema, "agent.md": "\n".join(lines)}
+
+
+if __name__ == "__main__":
+    for name, text in render().items():
+        (DOCS / name).write_text(text)

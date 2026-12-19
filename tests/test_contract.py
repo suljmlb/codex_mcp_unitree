@@ -1,0 +1,325 @@
+import asyncio
+import base64
+import json
+import math
+
+import jsonschema
+import pytest
+from fake import SECRET, Fake, cards
+
+from unitree_g1_mcp import session as settings
+from unitree_g1_mcp.audit import Audit
+from unitree_g1_mcp.backend import Skydive, unique
+from unitree_g1_mcp.contracts import ARMS, CAMERAS, TOOLS, catalog
+from unitree_g1_mcp.observations import Blocked
+from unitree_g1_mcp.server import call
+from unitree_g1_mcp.session import Session
+
+ID = "1" * 32
+GRIP = {"side": "left", "position": "close"}
+MOVE = {"side": "right", "direction": "up", "distance_cm": 5}
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return Session(Fake(), Audit(tmp_path / "audit"))
+
+
+async def invoke(rig, tool, *, error=None, **args):
+    res = await call(rig, tool, args)
+    assert SECRET not in res.model_dump_json()
+    assert res.structuredContent is None
+    data = json.loads(res.content[0].text)
+    assert res.isError == (error is not None), data
+    assert data.get("error") == error, data
+    assert not {
+        "pose",
+        "pelvis",
+        "xyz",
+        "force",
+        "passed",
+        "checks",
+        "benchmark",
+        "completion",
+        "tips",
+        "message",
+        "result",
+        "yaw",
+        "feet",
+        "note",
+        "sequence",
+    } & set(data)
+    for block in res.content[1::2]:
+        assert block.type == "text"
+    for block in res.content[2::2]:
+        assert block.type == "image" and block.mimeType == "image/jpeg"
+        assert SECRET.encode() not in base64.b64decode(block.data)
+    if data.get("source") in ("live", "history") and "angles_deg" in data:
+        assert len(res.content) == 7 and data["image_order"] == list(CAMERAS)
+        assert len(data["angles_deg"]) == 29
+    return data
+
+
+def test_registry():
+    assert set(TOOLS) == {
+        "get_task",
+        "observe",
+        "view_camera",
+        "move_arm",
+        "jog_arm",
+        "grip",
+        "walk",
+        "turn",
+        "neutral_pose",
+        "stop",
+        "search_history",
+        "inspect_history",
+        "done",
+    }
+    for t in catalog():
+        assert t.inputSchema["additionalProperties"] is False
+        assert SECRET not in t.model_dump_json()
+        assert t.annotations.readOnlyHint == (
+            t.name in {"observe", "view_camera", "get_task", "search_history", "inspect_history"}
+        )
+        jsonschema.Draft202012Validator.check_schema(t.inputSchema)
+    assert len(ARMS) == 14
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("reset", {}),
+        ("cell", {"code": SECRET}),
+        ("observe", {"url": SECRET}),
+        ("get_task", {"path": SECRET}),
+        ("record", {"enabled": True}),
+        ("neutral_pose", {"confirm_open_both": False}),
+        ("neutral_pose", {"confirm_open_both": 1}),
+        ("move_arm", {**MOVE, "frame": "world"}),
+        ("move_arm", {**MOVE, "direction": "north"}),
+        ("move_arm", {**MOVE, "side": "both"}),
+        ("move_arm", {**MOVE, "extra": 1}),
+        ("grip", {**GRIP, "position": 1}),
+        ("grip", {**GRIP, "side": SECRET}),
+        ("jog_arm", {"joint": "waist_pitch", "delta_deg": 5}),
+        ("walk", {"direction": "turn_left", "distance_cm": 6}),
+        ("walk", {"direction": "back", "distance_cm": 4.99}),
+        ("walk", {"direction": "left", "distance_cm": 100.1}),
+        ("turn", {"direction": "left", "angle_deg": 180.1}),
+        ("turn", {"direction": "right", "angle_deg": -6}),
+        ("search_history", {"offset": True}),
+        ("search_history", {"query": "x" * 241}),
+        ("inspect_history", {"handle": "../../secrets"}),
+        *[
+            ("move_arm", {**MOVE, "distance_cm": x})
+            for x in (True, False, None, "3", 0.09, 26, math.nan, math.inf)
+        ],
+        *[
+            ("jog_arm", {"joint": ARMS[0], "delta_deg": x})
+            for x in (0, -15.01, True, "3", 16, math.nan, -math.inf)
+        ],
+    ],
+)
+async def test_invalid_zero_backend_calls(rig, tool, args):
+    if tool in ("neutral_pose", "grip", "move_arm", "jog_arm", "walk", "turn"):
+        args["observation_id"] = ID
+    await invoke(rig, tool, **args, error="invalid_arguments")
+    assert not rig.backend.posts and not rig.backend.reads
+
+
+@pytest.mark.parametrize(
+    "tool,args,payload",
+    [
+        ("move_arm", MOVE, dict(type="arm", side="right", frame="robot", direction="up", amount=5)),
+        (
+            "move_arm",
+            dict(side="left", direction="back", distance_cm=0.1, frame="wrist"),
+            dict(type="arm", side="left", direction="back", amount=0.1, frame="wrist"),
+        ),
+        (
+            "walk",
+            dict(direction="right", distance_cm=100),
+            dict(type="travel", direction="right", amount=100),
+        ),
+        (
+            "turn",
+            dict(direction="left", angle_deg=180),
+            dict(type="travel", direction="turn_left", amount=180),
+        ),
+        (
+            "jog_arm",
+            dict(joint=ARMS[-1], delta_deg=-15),
+            dict(type="jog", joint=ARMS[-1], degrees=-15),
+        ),
+        ("grip", GRIP, dict(type="grip", side="left", closure=1)),
+        ("neutral_pose", dict(confirm_open_both=True), dict(type="neutral")),
+    ],
+)
+async def test_job_and_replay(rig, tool, args, payload):
+    assert (await invoke(rig, "get_task"))["guide_version"] == 1
+    first = await invoke(rig, "observe")
+    live = first["observation_id"]
+    single = await invoke(rig, "view_camera", observation_id=live, camera="head")
+    assert single["image_time_s"] == first["image_time_s"]
+    after = await invoke(rig, tool, observation_id=live, **args)
+    assert after["image_time_s"] > first["image_time_s"]
+    assert after["action"]["execution"] == "completed"
+    await invoke(rig, tool, observation_id=live, **args, error="stale_observation")
+    assert rig.backend.posts == [payload]
+    assert rig.live.id == after["observation_id"]
+
+
+async def test_history(rig):
+    assert not (await invoke(rig, "search_history", query=SECRET))["count"]
+    first = await invoke(rig, "search_history", query="left gripper")
+    assert len(first["rows"]) == 12 and first["count"] == 20
+    assert len((await invoke(rig, "search_history", offset=12))["rows"]) == 8
+    h = first["rows"][0]["handle"]
+    assert "observation_id" not in await invoke(rig, "inspect_history", handle=h)
+    await invoke(rig, "grip", observation_id=h, **GRIP, error="stale_observation")
+    other = Session(Fake(), rig.audit)
+    await invoke(other, "inspect_history", handle=h, error="unknown_handle")
+    assert not other.backend.reads and not rig.backend.posts
+
+
+@pytest.mark.parametrize("field", ["deadline", "stop", "sequence", "pose", "gap", "image", "age"])
+async def test_preflight(rig, field):
+    await invoke(rig, "observe")
+    old = rig.live.id
+    raw = rig.backend.raw
+    if field == "deadline":
+        rig.live.delivered -= 32
+    if field == "stop":
+        raw["stopGeneration"] += 1
+    if field == "sequence":
+        raw["sequence"] += 1
+    if field == "pose":
+        raw["angles"][ARMS[0]] = 15
+    if field == "gap":
+        raw["hands"]["left"]["gap"] = 23
+    if field == "image":
+        rig.backend.pics = dict(zip(CAMERAS, reversed(rig.backend.pics.values()), strict=True))
+    if field == "age":
+        await invoke(rig, "observe")
+    await invoke(rig, "grip", **GRIP, observation_id=old, error="stale_observation")
+    assert not rig.backend.posts
+
+
+@pytest.mark.parametrize("defect", ["corrupt", "missing", "same", "stale", "episode", "error"])
+async def test_camera_fail_closed(rig, monkeypatch, defect):
+    monkeypatch.setattr(settings, "FRAME_TIMEOUT", 0.2)
+    b = rig.backend
+    b.empty = 1
+    await invoke(rig, "observe")
+    if defect == "corrupt":
+        b.pics["head"] = b"bad"
+    if defect == "missing":
+        del b.pics["head"]
+    if defect == "same":
+        b.pics["left_wrist"] = b.pics["head"]
+    if defect == "stale":
+        b.old = True
+    if defect == "episode":
+        b.wrong_episode = True
+    if defect == "error":
+        b.raw["cameraError"] = SECRET
+    await invoke(
+        rig, "observe", error="episode_changed" if defect == "episode" else "camera_unavailable"
+    )
+    assert not rig.live
+
+
+async def test_missing_sensors_and_privileged_scene(rig):
+    rig.backend.raw["benchmark"] = "coffee"
+    await invoke(rig, "get_task", error="unsupported_episode")
+    rig.backend.raw["benchmark"] = "bottle"
+    rig.backend.raw["angles"][ARMS[0]] = True
+    await invoke(rig, "observe", error="unavailable")
+    del rig.backend.raw["angles"][ARMS[0]]
+    await invoke(rig, "observe", error="sensor_unavailable")
+    with pytest.raises(ValueError):
+        json.loads('{"a":1,"a":2}', object_pairs_hook=unique)
+
+
+async def test_receipt_survives_camera_failure(rig):
+    rig.backend.corrupt_after = True
+    old = await invoke(rig, "observe")
+    info = await invoke(
+        rig, "grip", **GRIP, observation_id=old["observation_id"], error="camera_unavailable"
+    )
+    assert info["action_submitted"] and info["action"]["execution"] == "completed" and not rig.live
+    rig.backend.pics = cards([1, 2, 3])
+    assert (await invoke(rig, "observe"))["action"] == info["action"]
+
+
+@pytest.mark.parametrize("defect", ["jump", "dropped", "delay"])
+async def test_uncertain(rig, monkeypatch, defect):
+    monkeypatch.setattr(settings, "ACTION_TIMEOUT", 0.15)
+    setattr(rig.backend, defect, True)
+    await invoke(rig, "observe")
+    data = await invoke(rig, "grip", **GRIP, observation_id=rig.live.id, error="outcome_unknown")
+    assert data["action"]["execution"] == "unknown" and data["operator_required"]
+    await invoke(rig, "observe")
+    await invoke(rig, "grip", **GRIP, observation_id=rig.live.id, error="operator_required")
+    assert [x["type"] for x in rig.backend.posts] == ["grip", "stop"]
+
+
+async def test_cancel(rig):
+    rig.backend.delay = True
+    await invoke(rig, "observe")
+    task = asyncio.create_task(invoke(rig, "grip", **GRIP, observation_id=rig.live.id))
+    await rig.backend.sent.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not rig.backend.raw["busy"] and rig.uncertain and not rig.live
+
+
+async def test_interrupt_and_no_queue(rig):
+    rig.backend.delay = True
+    first = await invoke(rig, "observe")
+    task = asyncio.create_task(invoke(rig, "grip", **GRIP, observation_id=rig.live.id))
+    await rig.backend.sent.wait()
+    await invoke(rig, "grip", **GRIP, observation_id=first["observation_id"], error="busy")
+    assert (await invoke(rig, "stop"))["interrupted"]
+    assert (await task)["action"]["execution"] == "stopped"
+    assert [x["type"] for x in rig.backend.posts] == ["grip", "stop"]
+
+
+async def test_failed_log_does_not_disable_stop(rig):
+    await invoke(rig, "observe")
+    rig.audit.failed = True
+    await invoke(rig, "grip", **GRIP, observation_id=rig.live.id, error="audit_unavailable")
+    assert (await invoke(rig, "stop"))["settled"]
+    assert rig.backend.posts == [{"type": "stop"}]
+
+
+@pytest.mark.parametrize("rec", ["empty", "error", "saved", "saving"])
+async def test_claim_is_separate(rig, rec, monkeypatch):
+    monkeypatch.setattr(settings, "SAVE_TIMEOUT", 0.05)
+    rig.backend.recording = rec
+    await invoke(rig, "observe")
+    claim = await invoke(rig, "done", observation_id=rig.live.id)
+    assert claim["ended"] and claim["recording"]["status"] == (
+        "unconfirmed" if rec == "saving" else rec
+    )
+    await invoke(rig, "done", observation_id=ID, error="episode_ended")
+    await invoke(rig, "grip", **GRIP, observation_id=ID, error="episode_ended")
+    assert len(rig.backend.posts) == 1
+
+
+async def test_exclusive_and_simulator_reuse(tmp_path):
+    path = tmp_path / "8771.json"
+    (tmp_path / ID).mkdir()
+    path.write_text(json.dumps({"run": ID, "key": "3" * 64}))
+    a, b = Skydive(tmp_path, 8771), Skydive(tmp_path, 8771)
+    a.bind()
+    with pytest.raises(Blocked, match="busy"):
+        b.bind()
+    path.write_text(json.dumps({"run": ID, "key": "5" * 64}))
+    with pytest.raises(Blocked, match="episode_changed"):
+        a.bind()
+    await a.close()
+    b.bind()
+    await b.close()
