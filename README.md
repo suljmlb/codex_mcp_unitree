@@ -8,6 +8,8 @@ For example, a closing gripper can stop short. Codex sees the gap estimate and t
 
 [Operating guide](docs/agent.md) · [13 tool schemas](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
+The [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) covers the implementation, operating procedures, current task guides and matched trial results. Keep it outside the acting session.
+
 ## Run on this Mac
 
 This checkout has a Python 3.11 environment. To rebuild it run `uv sync --locked`. Keep the private reference assets listed below in place. The local simulator, controller and MCP work without an external model. Running the pilot or a live trial sends task text, simulated RGB and robot readings to Codex and can use your account quota.
