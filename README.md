@@ -61,6 +61,8 @@ Start the simulator with `./simulate --scene navigation` and use `./pilot --act`
 
 The bottle starts on the island in front of the robot. A flat green A4 sheet (297 × 210 mm) sits across the aisle, out of the starting view and beyond arm's reach. Each launch samples a new centre within a 46 × 6 cm patch of clear counter. The paper stays fixed during the episode. Only the operator can set a replay seed.
 
+The task gives a nominal bottle width of 52 mm, like a measurement supplied by the operator before a trial. It stays the same across layouts. The actual diameter varies.
+
 The [private evaluator](scripts/navigation.py) checks for a two-finger lift near the pickup point, then a clear line of sight to the sheet's centre from an RGB camera. This measures visibility. It cannot establish what the agent recognized. From that sighting the robot must move at least 40 cm closer while maintaining its grasp. At `done`, the whole base must fit on the paper and touch it. The bottle must be upright, released and at rest. A bottle overlapping the edge fails. The original blue-mat test keeps its existing scoring rule.
 
 The goal and guide give the actor no target location, route or intermediate score. The simulator checks visibility and contact privately. The MCP tools, RGB inputs and System 0 controls are unchanged.
@@ -97,7 +99,8 @@ Operator observer and Stop ←→ simulation, camera renderer and private evalua
 * [world.py](scripts/world.py) builds the private scene and separately exports a fixed model of the robot alone. [plant.py](scripts/plant.py) emulates physical sensors and motors. [system0.py](scripts/system0.py) estimates motion, runs the ONNX networks and generates motor efforts. Its input is a fixed 284-byte message.
 * [sensor_deck.py](scripts/sensor_deck.py) renders delayed RGB and records the episode. [supervise.py](scripts/supervise.py) accepts only the guarded local connection and an operator Stop. [isolation.py](scripts/isolation.py) checks file and network denials before launching the actor.
 * [backend.py](src/unitree_g1_mcp/backend.py) refuses legacy episodes, detects a changed run and takes an exclusive writer lock. [session.py](src/unitree_g1_mcp/session.py) checks fresh observations and records command receipts. [observations.py](src/unitree_g1_mcp/observations.py) projects permitted readings and strips image metadata.
-* Private `runs/<run>/` contains setup, History photographs, motion-only video, a result on Done and a summary on normal shutdown. `runs/audit/<session>/` stores the tool catalog, requests, dispatches, receipts, responses and delivered images. Git ignores this storage.
+* Private `runs/<run>/` contains setup, History photographs, RGB video, a result on Done and a summary on normal shutdown. `runs/audit/<session>/` stores the tool catalog, requests, dispatches, receipts, responses and delivered images. Git ignores this storage.
+* Replay keeps pauses at 12.5 fps while either measured jaw gap is below 90 mm and for two seconds afterward. This preserves slips during deliberation even when the fingers close on empty air. Outside that interval the replay skips idle time. The timestamp shows simulation time.
 
 The [direct stdio example](docs/codex.example.toml) is for development only. It does **not** restrict a desktop chat's other tools or history. Remove just that TOML section to detach. If you previously added a user-level registration yourself, use `codex mcp remove unitree-g1-sim` to remove that registration.
 

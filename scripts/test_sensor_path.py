@@ -17,7 +17,28 @@ from g1_demo.mac import gear_wbc
 from navigation import NavigationEvaluator
 from plant import EMPTY, Plant, Transducers, Worker, objective, stage, worker_command
 from scipy.spatial.transform import Rotation
-from sensor_deck import SensorDeck, expose
+from sensor_deck import GripMovie, SensorDeck, expose
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_recording_covers_idle_slip_and_release(tmp_path, side):
+    movie = GripMovie(tmp_path, "test")
+
+    def frame(t, gap, executing=False, final=False):
+        gaps = dict(left=95, right=95)
+        gaps[side] = gap
+        return movie.moving(dict(time=t, gaps=gaps), executing, final)
+
+    assert not frame(0, 95)
+    assert not frame(0.08, 94)
+    assert frame(0.16, 52, executing=True)
+    assert not frame(0.16, 52, executing=True, final=True)
+    assert not frame(0.20, 52)
+    assert all(frame(i * 0.08, 52) for i in range(3, 260))
+    assert frame(20.80, 6)  # Empty jaws after a slip during a long pause.
+    assert frame(20.88, 95, executing=True)
+    assert frame(22.80, 95)
+    assert not frame(22.88, 95)
 
 
 def test_nominal_tree(tmp_path):

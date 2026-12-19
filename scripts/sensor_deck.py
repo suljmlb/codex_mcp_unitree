@@ -15,7 +15,7 @@ import numpy as np
 import system0 as wire
 from g1_demo.mac.support import visual_option
 from plant import Plant, objective
-from skydive.episode import Episode, Movie
+from skydive.episode import VIDEO_PERIOD, Episode, Movie
 from skydive.fixtures import BENCHMARKS
 from skydive.render import robot_geometry
 from skydive.server import Deck, Stopped
@@ -81,6 +81,25 @@ def expose(rgb, rng):
     return np.clip(rgb.astype(np.int16) + noise, 0, 255).astype(np.uint8)
 
 
+class GripMovie(Movie):
+    """Keep the RGB timeline continuous through a potential grasp and release."""
+
+    record_until = -1.0
+
+    def moving(self, sample, executing, final):
+        now = sample["time"]
+        # Fully open reads about 95 mm. Allow for encoder noise. A closing
+        # jaw keeps the camera running even if the object slips out entirely.
+        if min(sample["gaps"].values()) < 90:
+            self.record_until = now + 2.0
+        if now > self.record_until:
+            return super().moving(sample, executing, final)
+        if self.last is not None and now - self.last["time"] < VIDEO_PERIOD - 1e-6:
+            return False
+        self.last = sample
+        return True
+
+
 class SensorDeck(Deck):
     """Reuse event handling, pacing and episode storage, never the legacy robot controller."""
 
@@ -111,6 +130,8 @@ class SensorDeck(Deck):
         self.result = dict(status="ready", message="Ready", output=[])
         self.sim.b.on_step = self.tick
         self.publish()
+        # One automatic recording per episode, finalized by Episode on Done or shutdown.
+        self.memory.movie = GripMovie(storage, self.memory.task)
 
     def publish(self, final=False):
         state = self.sim.snapshot()

@@ -176,7 +176,6 @@ def main():
         (folder / "benchmark.txt").write_text(opts.scene)
         print("Loading simulated G1 and SONIC-Gear…", flush=True)
         deck = SensorDeck(folder, opts.seed)
-        deck.settings("/api/record", {"enabled": True})
         server.RequestHandlerClass = protected_handler(deck, port, key, viewer, opts.max_motions)
         threads = [
             threading.Thread(target=fn, daemon=True)

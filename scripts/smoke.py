@@ -147,6 +147,9 @@ async def smoke():
             await move("grip", side="left", position="close")
             assert current["gap_mm"]["left"] < first["gap_mm"]["left"]
             assert viewer.get("/api/state").json()["hands"]["left"]["gap"] < 20
+            frames = viewer.get("/api/state").json()["recording"]["frames"]
+            await asyncio.sleep(0.8)
+            assert viewer.get("/api/state").json()["recording"]["frames"] >= frames + 3
             await invoke(
                 client,
                 "grip",

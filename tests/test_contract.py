@@ -72,8 +72,14 @@ async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
     recovery = files("unitree_g1_mcp").joinpath("guidelines", "recovery.txt")
     shared = recovery.read_text(encoding="utf-8").strip()
     assert shared and shared in data["guide"]
+    if scene in ("bottle", "navigation"):
+        assert "both fingertips extend beyond the widest part" in guide
+        assert "Avoid grasping with the fingertips alone" in guide
+        assert "retract the arms, step closer and reassess alignment" in guide
+        assert "Perform a test lift before carrying" in guide
     if scene == "navigation":
         assert "green A4" in data["task"]
+        assert "approximately 52 mm" in data["task"]
         assert "set down any carried object" not in data["guide"]
         assert "Never use neutral_pose while carrying" in guide
         assert "estimated_displacement_cm" in data["guide"]
