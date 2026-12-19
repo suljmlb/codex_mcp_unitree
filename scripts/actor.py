@@ -40,11 +40,11 @@ CHECK = (
     "jaw gaps. Do not move, call done or attempt the task."
 )
 TASK = (
-    "Attempt the task following the task_guidelines returned by get_task. "
-    "Take one small action at a time. Check measured effects "
-    "and images. Use history for earlier views. Stop on missing or inconsistent feedback. "
-    "Do not repeat an uncertain command. When you can visually verify completion, call done "
-    "once. If you cannot proceed, stop and explain."
+    "Follow the recovery instructions in guide and the task_guidelines from get_task. "
+    "Take one small action at a time. Check measured effects and images. Use history for earlier "
+    "views. Recover from observed mistakes while feedback is reliable. Never replay a command "
+    "whose outcome is unknown. Call done once only after visually verifying completion. "
+    "If you must finish early, explain the specific obstacle and why further progress is blocked."
 )
 
 

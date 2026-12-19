@@ -40,6 +40,8 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 `get_task` returns the matching text file as `task_guidelines` alongside the goal and general sensor guide. Both the interactive pilot in action mode and automatic trials ask Codex to follow it. These are instructions for the agent. The controller does not enforce them or gain access to the files.
 
+The shared [recovery instructions](src/unitree_g1_mcp/guidelines/recovery.txt) are included in `guide` for every task. After a confirmed miss, inspect fresh views and try an adjusted approach while feedback remains reliable. A prediction about running out of moves is insufficient reason to quit. Unknown command outcomes and operator stops still take precedence.
+
 * [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment, retracts before walking and shortens each reach near the bottle. If the bottle starts to tip, the agent should pause with the jaws open and realign.
 * [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
 * [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) releases the handle before transfer, keeps the feet still during each grasp of the handle, and requires a second grasp after placement.
@@ -52,7 +54,15 @@ All three cameras supply RGB only. Depth and segmentation rendering are disabled
 
 ## One bounded live trial
 
-From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. The trial allows **five minutes (300 seconds) and 20 simulated movements**. The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. It scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial` or `--scene drawer` to change the task. Each automated trial allows **ten minutes (600 seconds)** and a task-specific movement budget.
+
+| Task | Admitted movements |
+| --- | ---: |
+| Bottle transfer | 40 |
+| Dial rotation | 30 |
+| Drawer storage | 60 |
+
+The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. The launcher scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 
 The CLI ignores user configuration, uses an ephemeral session and writes its working database and log inside a temporary folder. Access to the existing Codex home is limited to the CLI's login and installation ID. The interactive pilot avoids this exception by signing in again. Both approaches use a local macOS sandbox. See [isolation limits](docs/boundary.md) before interpreting results.
 

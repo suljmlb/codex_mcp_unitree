@@ -1,0 +1,3 @@
+A missed grasp, slipped object, failed movement or unsuccessful approach is a recoverable event. Observe the current situation, identify the likely cause, adjust your strategy and attempt recovery. Continue while useful progress is possible and sensor feedback remains reliable. Do not abandon a task solely because you predict that the remaining movement budget may be insufficient.
+
+After a confirmed miss, check fresh views and change the approach, alignment or viewpoint before trying again. If feedback is missing or inconsistent, pause and observe again. If it remains unreliable, or a command outcome is unknown, stop and explain. Never replay an uncertain command or override an operator stop.

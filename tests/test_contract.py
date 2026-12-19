@@ -69,6 +69,9 @@ async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
     resource = files("unitree_g1_mcp").joinpath("guidelines", f"{scene}.txt")
     guide = resource.read_text(encoding="utf-8").strip()
     assert guide and data["task_guidelines"] == guide
+    recovery = files("unitree_g1_mcp").joinpath("guidelines", "recovery.txt")
+    shared = recovery.read_text(encoding="utf-8").strip()
+    assert shared and shared in data["guide"]
     assert not rig.backend.posts
 
 

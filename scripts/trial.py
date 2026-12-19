@@ -12,8 +12,8 @@ from actor import PROMPT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
-LIMIT = 20
-SECONDS = 300
+MOTION_LIMITS = {"bottle": 40, "dial": 30, "drawer": 60}
+SECONDS = 600
 
 
 def account_profile(folder, cli, home):
@@ -53,12 +53,14 @@ def check_login():
 
 
 def attempt(home, scene):
+    limit = MOTION_LIMITS[scene]
     prompt = (
         PROMPT
         + TASK
-        + f" You have at most {LIMIT} simulated movement commands and {SECONDS} seconds. Give a short report of observed progress and any remaining uncertainty."
+        + f" You have at most {limit} simulated movement commands and {SECONDS} seconds."
+        " Report observed progress, recovery attempts and any remaining uncertainty."
     )
-    with simulator(max_motions=LIMIT, scene=scene) as (port, viewer, folder):
+    with simulator(max_motions=limit, scene=scene) as (port, viewer, folder):
         with channel(port) as (workspace, env, prefix, args):
             env["CODEX_HOME"] = str(home)
             prefix[2] = account_profile(workspace, prefix[-1], home)
@@ -118,7 +120,7 @@ def attempt(home, scene):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=("bottle", "dial", "drawer"), default="bottle")
+    parser.add_argument("--scene", choices=tuple(MOTION_LIMITS), default="bottle")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--check-login", action="store_true", help="Check the CLI's login status only"
@@ -128,7 +130,9 @@ if __name__ == "__main__":
         action="store_true",
         help=(
             "Send simulated RGB, readings and the task to Codex using your account. "
-            f"Allow at most {LIMIT} simulated movements and {SECONDS} seconds per trial."
+            f"Allow {SECONDS} seconds per trial. Movement limits by task are "
+            + ", ".join(f"{task} {limit}" for task, limit in MOTION_LIMITS.items())
+            + "."
         ),
     )
     options = parser.parse_args()

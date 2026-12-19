@@ -2,6 +2,8 @@
 
 19 December 2026 · Simulation v0.2.0 · Code snapshot `04c06d22b8e91f6a5c10c03a908688115c2ebecf`
 
+**Update since this snapshot.** Current automated trials allow 600 seconds, with 40 bottle, 30 dial and 60 drawer movements. All tasks receive [recovery instructions](../src/unitree_g1_mcp/guidelines/recovery.txt) and the bottle guide now specifies an incremental approach. The commands and results below describe the earlier protocol. See the [current launcher instructions](../README.md#one-bounded-live-trial).
+
 **Audience — developers and operators.** Keep this document, the checkout, the observer window and the run archive outside the acting Codex session. They contain evaluation criteria and results. The acting session gets its instructions through the MCP.
 
 ## 1. What works today
