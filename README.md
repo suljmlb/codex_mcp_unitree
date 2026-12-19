@@ -42,9 +42,11 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 The shared [recovery instructions](src/unitree_g1_mcp/guidelines/recovery.txt) are included in `guide` for every task. After a confirmed miss, inspect fresh views and try an adjusted approach while feedback remains reliable. A prediction about running out of moves is insufficient reason to quit. Unknown command outcomes and operator stops still take precedence.
 
-* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment, retracts before walking and shortens each reach near the bottle. If the bottle starts to tip, the agent should pause with the jaws open and realign.
+Before walking or turning, the shared guide calls for setting down any carried object, releasing handles and returning both arms to the ready pose. `neutral_pose` opens both grippers, so the agent must first check that both hands are empty and the path is clear. For transfers, the agent checks the grip with a small test lift, then raises the object enough to clear the surface and any obstacles along the route.
+
+* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and shortens each reach near the bottle. During transfer, the agent checks for several centimetres of clearance below the bottle and verifies that the base rests flat before release.
 * [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
-* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) releases the handle before transfer, keeps the feet still during each grasp of the handle, and requires a second grasp after placement.
+* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle. The agent releases the handle before repositioning or transferring the tin, clears the rim during transfer and re-grasps from a settled stance after placement.
 
 Edit the packaged text files before launching a new session. Keep them independent of any layout, private simulator data or previous run. Rebuild the wheel if using a packaged installation.
 
