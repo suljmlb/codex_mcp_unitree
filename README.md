@@ -40,7 +40,7 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 `get_task` returns the matching text file as `task_guidelines` alongside the goal and general sensor guide. Both the interactive pilot in action mode and automatic trials ask Codex to follow it. These are instructions for the agent. The controller does not enforce them or gain access to the files.
 
-* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and retracts the arm before walking to adjust reach.
+* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment, retracts before walking and shortens each reach near the bottle. If the bottle starts to tip, the agent should pause with the jaws open and realign.
 * [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
 * [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) releases the handle before transfer, keeps the feet still during each grasp of the handle, and requires a second grasp after placement.
 
