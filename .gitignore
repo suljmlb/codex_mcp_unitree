@@ -8,3 +8,4 @@ runs/
 .codex/
 *.egg-info/
 dist/
+/experiences/

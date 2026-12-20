@@ -30,3 +30,5 @@ def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene):
     prompt = run.call_args.args[0][-1]
     assert "100 simulated movement commands and 660 seconds" in prompt
     assert "recovery instructions" in prompt
+    assert "inspect_experience" not in prompt
+    trial.channel.assert_called_once_with(8771, experience=None)

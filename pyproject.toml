@@ -1,6 +1,6 @@
 [project]
 name = "unitree-g1-mcp"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.11,<3.12"
 description = "Local sensor-limited stdio bridge for the simulated G1"
 dependencies = [

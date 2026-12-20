@@ -1,13 +1,21 @@
-# What each participant can know in v0.2
+# What each participant can know in v0.3
 
 The rule applies to everything that chooses motion, including arm planning, balance, gripping, compensation, tracking limits, odometry, fall detection and stopping. The simulator needs the true world to generate the measurements and the physical consequences of actions. Its private evaluator can judge a claim. Neither supplies corrections to the controller.
 
 | Participant | Input and computation |
 | --- | --- |
-| Codex | Reviewed task, public instructions, head and two wrist RGB images, measured joint angles, estimated jaw openings, drifting planar odometry, timing, receipts and its current episode's sensor history. No world coordinates, 3D viewer, depth, masks, landmarks, notes, score, object lookup or grasp flag. |
+| Codex | Reviewed task, public instructions, head and two wrist RGB images, measured joint angles, estimated jaw openings, drifting planar odometry, timing, receipts and its current episode's sensor history. Optionally one selected excerpt of prior public readings and commands. No world coordinates, 3D viewer, depth, masks, landmarks, notes, score, object lookup or grasp flag. |
 | System 0 | A command and 68 noisy measurements per sample. Known robot dimensions, nominal inertias, joint limits, controller parameters and pretrained SONIC-Gear weights. No camera, arena, seed, object, task, score, contact messages, perfect floating base or simulator orientation. |
 | Trusted simulator | Sets up the initial stance, integrates dynamics, applies bounded actuator commands, simulates sensors and renders images. It owns the object poses, collisions, contact forces, camera transforms, random seed and evaluator. These stay here. |
 | Trusted bridge and operator | The bridge checks permissions, frame age, generation, sequence and recording health. The operator controls setup, sees private evidence and can interrupt motion. Keep the observer link, operator desktop, reference material and logs outside acting sessions. |
+
+## Selected experience
+
+Only the trusted launcher selects a local excerpt. The acting CLI receives a socket and the public responses. It cannot request an episode, path or range by name. Without an excerpt, the bridge omits the tool and the task summary and rejects direct attempts to call the tool. Current `search_history` and `inspect_history` remain separate.
+
+The [reader](../src/unitree_g1_mcp/experience.py) checks the task, command schemas, fixed sensor fields, JPEG format and image hashes. Each historical response is labelled `source=experience`. It has relative timestamps, a one-based index and no observation ID. It cannot create, renew, use or replace the current live ID. Normal timeouts still apply. The bridge strips old IDs, user text, recording state and budgets. The operator's video, simulator state and evaluator are outside the export path.
+
+Use only locally exported, trusted excerpts. A hash checks consistency with the manifest. It does not authenticate an edited manifest or prove that the selected segment is representative. The choice of segment gives the agent a hint about what to study, and old RGB views may reveal stable features of a repeated layout. Report the selection and separate assisted results from fresh attempts. Keep any private scoring or diagnosis out of both the prompt and the bundle.
 
 ## Inside System 0
 

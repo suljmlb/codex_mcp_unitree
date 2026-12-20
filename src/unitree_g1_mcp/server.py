@@ -7,7 +7,7 @@ import json
 from mcp import types
 from mcp.server.lowlevel import Server
 
-from .contracts import INSTRUCTIONS, READS, TOOLS, catalog
+from .contracts import ALL_READS, INSTRUCTIONS, WITH_EXPERIENCE, catalog
 from .observations import Blocked
 from .session import Session, token
 
@@ -42,7 +42,10 @@ def result(data, views=None, error=False):
         )
     ]
     for name, blob in (views or {}).items():
-        blocks.append(types.TextContent(type="text", text=f"{name} RGB · {data['image_time_s']} s"))
+        label = "Previous episode · " if data.get("source") == "experience" else ""
+        blocks.append(
+            types.TextContent(type="text", text=f"{label}{name} RGB · {data['image_time_s']} s")
+        )
         blocks.append(
             types.ImageContent(
                 type="image", mimeType="image/jpeg", data=base64.b64encode(blob).decode("ascii")
@@ -60,10 +63,10 @@ async def call(session: Session, name, arguments):
         try:
             if name not in session.tools:
                 raise KeyError()
-            args = TOOLS[name][0].model_validate(arguments)
+            args = WITH_EXPERIENCE[name][0].model_validate(arguments)
         except (KeyError, ValueError, TypeError):
             # Do not save arbitrary rejected strings or echo validation exceptions.
-            audit.write("rejected", **meta, tool=name if name in TOOLS else None)
+            audit.write("rejected", **meta, tool=name if name in session.tools else None)
             raise Blocked("invalid_arguments") from None
         try:
             audit.write("request", **meta, tool=name, arguments=args.model_dump())
@@ -116,11 +119,15 @@ async def call(session: Session, name, arguments):
 def build(session):
     instructions = (
         "Read-only sensor check. Use get_task and observe. Motion is disabled."
-        if set(session.tools) == READS
+        if set(session.tools) <= ALL_READS
         else INSTRUCTIONS
     )
-    app = Server("unitree-g1-sim", version="0.2.0", instructions=instructions)
-    tools = [tool for tool in catalog() if tool.name in session.tools]
+    app = Server("unitree-g1-sim", version="0.3.0", instructions=instructions)
+    tools = [
+        tool
+        for tool in catalog(experience=session.experience is not None)
+        if tool.name in session.tools
+    ]
     try:
         session.audit.write(
             "start",

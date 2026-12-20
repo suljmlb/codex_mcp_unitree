@@ -1,6 +1,23 @@
-# v0.2 verification · 19 December 2026
+# Verification
 
-## Navigation benchmark
+## v0.3 cross-episode memory · 20 December 2026
+
+The suite passed 102 project tests, 30 sensor and physics tests and the local SDK smoke test. An additional SDK session read the selected excerpt through the isolated relay. Its 33 JPEGs matched the original public audit byte for byte. The first live reading still had all 100 movements available. Tests also cover missing evidence, malformed commands, task mismatches, stale IDs and exporting from an assisted session without including inherited observations.
+
+Four fresh GPT-6.3 Astra sessions used high reasoning effort, 100 movements and 660 seconds each. The operator repeated one Bottle 3 layout. The initial recorded poses matched exactly. The agent received the same task and operating guidelines in all four runs. Trials 2 and 4 also read moves 72–78 from an earlier attempt. Their audits show all 11 historical observations before the first live view. The two controls had the usual 13 tools. System 0 received no memory.
+
+| Trial | Excerpt | Movements | Result |
+| --- | --- | ---: | --- |
+| 1 | No | 100 | Passed after a second grasp |
+| 2 | Yes | 99 | Passed after a second grasp |
+| 3 | No | 92 | Timed out while still holding the bottle off the mat |
+| 4 | Yes | 91 | Passed near the edge after steadying the bottle |
+
+The transfer benchmark requires an accepted Done claim, contact with the mat, an upright bottle and no robot contact. Trial 4 would fail a stricter test requiring the entire base on the mat. Under that definition, both groups achieved one success in two attempts. These trials establish delivery and illustrate the effect of the scoring rule. They cannot establish a reliable performance gain from memory.
+
+## Historical v0.2 checks · 19 December 2026
+
+### Navigation benchmark
 
 The [navigation task](../README.md#bottle-navigation) passed an offline physics replay with a fixed sequence of commands on seed 7. The isolated controller lifted the bottle, turned until a camera had a clear view of the sheet, walked toward it, placed the bottle and withdrew. All six [private checks](../scripts/navigation.py) passed. This establishes feasibility for one layout. Blind Codex performance on navigation remains unmeasured.
 

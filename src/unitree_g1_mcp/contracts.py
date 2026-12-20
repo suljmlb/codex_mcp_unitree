@@ -97,6 +97,10 @@ class Inspect(Empty):
     handle: Handle
 
 
+class InspectExperience(Empty):
+    index: int = Field(ge=1)
+
+
 class View(Live):
     camera: Literal[*CAMERAS]
 
@@ -179,12 +183,22 @@ TOOLS = {
     ),
 }
 READS = {"get_task", "observe", "view_camera", "search_history", "inspect_history"}
+WITH_EXPERIENCE = {
+    **TOOLS,
+    "inspect_experience": (
+        InspectExperience,
+        "Read one numbered observation from the previous attempt selected in get_task. "
+        "Includes three historical RGB views and readings. Cannot authorize motion.",
+    ),
+}
+ALL_READS = READS | {"inspect_experience"}
 
 
-def catalog():
+def catalog(*, experience=False):
     result = []
-    for name, (schema, description) in TOOLS.items():
-        if name not in READS | {"stop", "done"}:
+    registry = WITH_EXPERIENCE if experience else TOOLS
+    for name, (schema, description) in registry.items():
+        if name not in ALL_READS | {"stop", "done"}:
             description += (
                 " Uses latest live ID once. Returns receipt and fresh views when available."
             )
@@ -194,9 +208,9 @@ def catalog():
                 description=description,
                 inputSchema=schema.model_json_schema(),
                 annotations=types.ToolAnnotations(
-                    readOnlyHint=name in READS,
-                    destructiveHint=name not in READS,
-                    idempotentHint=name in READS - {"observe"},
+                    readOnlyHint=name in ALL_READS,
+                    destructiveHint=name not in ALL_READS,
+                    idempotentHint=name in ALL_READS - {"observe"},
                     openWorldHint=False,
                 ),
             )

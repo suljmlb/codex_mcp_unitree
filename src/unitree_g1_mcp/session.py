@@ -12,7 +12,8 @@ from PIL import Image, ImageChops, ImageStat
 
 from .audit import Audit
 from .backend import Backend
-from .contracts import CAMERAS, GUIDE, READS, SHARED_GUIDE, TOOLS, job
+from .contracts import ALL_READS, CAMERAS, GUIDE, SHARED_GUIDE, TOOLS, WITH_EXPERIENCE, job
+from .experience import Experience
 from .observations import TASK_GUIDELINES, TASKS, Blocked, State, check_episode, history_row, images
 
 TOKEN_LIFETIME = 30
@@ -49,8 +50,17 @@ def scene_changed(previous, current):
 
 
 class Session:
-    def __init__(self, backend: Backend, audit: Audit, *, sensors_only=False):
-        self.tools = [name for name in TOOLS if not sensors_only or name in READS]
+    def __init__(
+        self,
+        backend: Backend,
+        audit: Audit,
+        *,
+        sensors_only=False,
+        experience: Experience | None = None,
+    ):
+        self.experience = experience
+        registry = WITH_EXPERIENCE if experience else TOOLS
+        self.tools = [name for name in registry if not sensors_only or name in ALL_READS]
         self.backend = backend
         self.audit = audit
         self.episode = token()
@@ -67,6 +77,8 @@ class Session:
 
     async def state(self) -> State:
         s = await self.backend.state()
+        if self.experience and self.experience.clip.scene != s.scene:
+            raise Blocked("unsupported_episode")
         if self.scene is None:
             self.scene = s.scene
         if self.scene != s.scene or s.sensors.state_time_s < self.last_time:
@@ -317,7 +329,12 @@ class Session:
                     guide=SHARED_GUIDE if state.scene == "navigation" else GUIDE,
                     actions=self.tools,
                     ended=state.ended,
+                    **({"experience": self.experience.summary()} if self.experience else {}),
                 ), {}
+            if name == "inspect_experience":
+                if self.experience is None or self.scene is None:
+                    raise Blocked("unknown_handle")
+                return self.experience.inspect(args.index)
             if name == "observe":
                 return await self.observe()
             if name == "view_camera":

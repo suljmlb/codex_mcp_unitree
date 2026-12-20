@@ -71,7 +71,7 @@ async def stdio(port):
             command=prefix[0], args=[*prefix[1:-1], "/usr/bin/nc", *relay], cwd=tmp, env=env
         )
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
-            assert (await client.initialize()).serverInfo.version == "0.2.0"
+            assert (await client.initialize()).serverInfo.version == "0.3.0"
             discovered = (await client.list_tools()).tools
             assert {t.name for t in discovered} == set(TOOLS)
             yield client

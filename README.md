@@ -1,4 +1,4 @@
-# Unitree G1 MCP · simulation v0.2
+# Unitree G1 MCP · simulation v0.3
 
 Codex controls a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head RGB camera and two wrist RGB cameras. The wrist cameras are part of the proposed build. Confirm the equipment and sensor access on your particular robot.
 
@@ -6,9 +6,9 @@ Codex controls a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head 
 
 For example, a closing gripper can stop short. Codex sees the gap estimate and the images. System 0 measures how the motor moves. Both can mistake a collision for a grasp. That uncertainty is deliberate.
 
-[Operating guide](docs/agent.md) · [13 tool schemas](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
+[Operating guide](docs/agent.md) · [13 default tools and one optional read](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
-Start with the [handoff summary](docs/handoff-summary.md). The [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) covers the implementation, episode memory, operating procedures, task guides and trial results. Keep both outside the acting session.
+The [handoff summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) describe the v0.2 baseline. Keep both outside the acting session. The v0.3 bridge adds [opt-in cross-episode memory](#opt-in-cross-episode-memory) and retains the same sensor-only simulator and System 0.
 
 ## Run on this Mac
 
@@ -78,6 +78,23 @@ From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly author
 The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. The launcher scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 
 The CLI ignores user configuration, uses an ephemeral session and writes its working database and log inside a temporary folder. Access to the existing Codex home is limited to the CLI's login and installation ID. The interactive pilot avoids this exception by signing in again. Both approaches use a local macOS sandbox. See [isolation limits](docs/boundary.md) before interpreting results.
+
+## Opt-in cross-episode memory
+
+By default each attempt starts without prior experience. An operator can save one contiguous excerpt from a closed session and select it for another attempt at the same task. For example, replace `EPISODE_ID` with the private episode ID printed by the earlier trial.
+
+```sh
+.venv/bin/python scripts/export_experience.py --episode EPISODE_ID --from-move 72 --to-move 78 --name placement_001
+.venv/bin/python scripts/trial.py --live --scene bottle --model gpt-6.3-astra --reasoning-effort high --experience placement_001
+```
+
+Omit `--experience placement_001` to run the control condition. The excerpt never selects the layout. The normal launcher still randomizes it. The model and effort flags apply to one invocation. Without them, the CLI selects its model and the trial uses medium effort.
+
+The [exporter](scripts/export_experience.py) uses the MCP audit. It saves the observation used for the first command, each returned live observation and any extra live observations in between. It verifies the request against the input observation and the public receipt for each movement. A failed motion with a confirmed response is valid evidence. A missing response, ambiguous session or existing output folder stops the export. Store these private files in the ignored `experiences/<name>/` directory.
+
+With a selected excerpt, `get_task` adds the chronological commands and receipts, indexed by their before and after views. `inspect_experience(index=1)` reads the first historical set of RGB images, encoder readings, jaw gaps and estimated odometry. Later indices include any command that produced that view. The trial asks Codex to review all sets before getting a fresh live observation. These reads take time within the 660 seconds and cost zero movements. The excerpt also goes to the model service. System 0 receives the same sensor and command stream as before.
+
+This is an assisted attempt. A person chooses what to show. There is no automatic retrieval, command replay, policy training or accumulation across trials. See the [data boundary](docs/boundary.md#selected-experience) before comparing an assisted attempt with a blind one.
 
 ## What runs where
 

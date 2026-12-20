@@ -9,7 +9,7 @@ DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 
 def render():
-    tools = catalog()
+    tools = catalog(experience=True)
     schema = (
         json.dumps(
             [t.model_dump(mode="json", exclude_none=True) for t in tools],
@@ -53,6 +53,9 @@ def render():
         "## Tools",
         "",
         "Use only the tools available in the current session. A sensor check omits every action tool.",
+        "Only sessions with a selected prior excerpt offer `inspect_experience`. Read the numbered "
+        "observations listed in `get_task` before taking a fresh live observation. Previous images "
+        "and measurements describe a different episode.",
         "",
     ]
     for tool in tools:

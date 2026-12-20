@@ -29,6 +29,7 @@ History saves a checkpoint after a cumulative change of 4° in a joint, 6 mm in 
 ## Tools
 
 Use only the tools available in the current session. A sensor check omits every action tool.
+Only sessions with a selected prior excerpt offer `inspect_experience`. Read the numbered observations listed in `get_task` before taking a fresh live observation. Previous images and measurements describe a different episode.
 
 - **`get_task()`** Read this episode's task, sensor limits and procedure before operating.
 - **`observe()`** Get three fresh, labeled RGB views, readings, last receipt and a new single-use live ID. Supersedes the previous ID.
@@ -43,5 +44,6 @@ Use only the tools available in the current session. A sensor check omits every 
 - **`search_history(query?, offset?)`** Search this episode's time, actions, changes and odometry by all words. Newest first, 12 per page. Small movements may leave no entry.
 - **`inspect_history(handle)`** Open one historical handle with readings and three RGB photos from that checkpoint. Cannot authorize motion.
 - **`done(observation_id)`** Submit a final claim after visually verifying the task. Ends movement permanently and finalizes recording. No verdict is returned.
+- **`inspect_experience(index)`** Read one numbered observation from the previous attempt selected in get_task. Includes three historical RGB views and readings. Cannot authorize motion.
 
 A question mark marks an optional argument. [Full input schemas](tools.json)

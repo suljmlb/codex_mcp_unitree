@@ -438,5 +438,30 @@
       "idempotentHint": false,
       "openWorldHint": false
     }
+  },
+  {
+    "name": "inspect_experience",
+    "description": "Read one numbered observation from the previous attempt selected in get_task. Includes three historical RGB views and readings. Cannot authorize motion.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "title": "InspectExperience",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
   }
 ]

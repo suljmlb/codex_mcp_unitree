@@ -3,15 +3,17 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from actor import PROMPT, TASK, trial_command
+from actor import EXPERIENCE_PROMPT, PROMPT, ROOT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
+from unitree_g1_mcp.experience import Experience
 from unitree_g1_mcp.tasks import TASKS
 
 MOTION_LIMITS = dict.fromkeys(TASKS, 100)
@@ -54,23 +56,45 @@ def check_login():
         return userhome
 
 
-def attempt(home, scene):
+def print_settings(raw):
+    # Report only the CLI's model settings. Its diagnostics can contain private data.
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    if isinstance(raw, str):
+        for line in raw.splitlines()[:40]:
+            if re.fullmatch(
+                r"(?:model|reasoning effort|reasoning): [a-zA-Z0-9._-]{1,64}", line.strip()
+            ):
+                print("CLI", line.strip(), flush=True)
+
+
+def attempt(home, scene, *, experience=None, model=None, reasoning_effort="medium"):
     limit = MOTION_LIMITS[scene]
+    intro = PROMPT
+    if experience is not None:
+        if Experience.load(ROOT / "experiences", experience).clip.scene != scene:
+            raise ValueError("Experience is for a different task")
+        intro = EXPERIENCE_PROMPT
     prompt = (
-        PROMPT
+        intro
         + TASK
         + f" You have at most {limit} simulated movement commands and {SECONDS} seconds."
         " Report observed progress, recovery attempts and any remaining uncertainty."
     )
     with simulator(max_motions=limit, scene=scene) as (port, viewer, folder):
-        with channel(port) as (workspace, env, prefix, args):
+        with channel(port, experience=experience) as (workspace, env, prefix, args):
             env["CODEX_HOME"] = str(home)
             prefix[2] = account_profile(workspace, prefix[-1], home)
             denied_checks(prefix[2], port)
             cmd = trial_command(args)
+            if model:
+                cmd.extend(["--model", model])
+            cmd.extend(
+                ["--color", "never", "-c", "model_reasoning_effort=" + json.dumps(reasoning_effort)]
+            )
             try:
                 outcome = subprocess.run(
-                    [*prefix, *cmd[1:], "-c", 'model_reasoning_effort="medium"', prompt],
+                    [*prefix, *cmd[1:], prompt],
                     cwd=workspace,
                     env=env,
                     stdin=subprocess.DEVNULL,
@@ -78,9 +102,11 @@ def attempt(home, scene):
                     capture_output=True,
                     text=True,
                 )
-            except subprocess.TimeoutExpired:
+            except subprocess.TimeoutExpired as exc:
+                print_settings(exc.stderr)
                 print("Trial reached its time limit")
             else:
+                print_settings(outcome.stderr)
                 if outcome.returncode:
                     signals = (
                         "permission denied",
@@ -123,6 +149,13 @@ def attempt(home, scene):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=tuple(MOTION_LIMITS), default="bottle")
+    parser.add_argument(
+        "--experience", help="Send a selected prior excerpt with RGB and sensor readings"
+    )
+    parser.add_argument("--model", help="Pin a Codex model for this run only")
+    parser.add_argument(
+        "--reasoning-effort", choices=("low", "medium", "high", "xhigh"), default="medium"
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--check-login", action="store_true", help="Check the CLI's login status only"
@@ -140,4 +173,10 @@ if __name__ == "__main__":
     options = parser.parse_args()
     home = check_login()
     if options.live:
-        attempt(home, options.scene)
+        attempt(
+            home,
+            options.scene,
+            experience=options.experience,
+            model=options.model,
+            reasoning_effort=options.reasoning_effort,
+        )
