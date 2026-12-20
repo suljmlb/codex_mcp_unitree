@@ -321,6 +321,15 @@ def test_randomized_physics(task):
     assert tree(55) == tree(55) and tree(55) != tree(57)
     p = Plant(task, *world.streams(58)[1][:2])
     try:
+        # Only the slides of each gripper are linked. No object constraints.
+        m = p.model
+        assert m.neq == 2
+        for side in ctrl.SIDES:
+            link = m.equality(f"{side}_dex1_linkage")
+            assert m.eq_type[link.id] == mj.mjtEq.mjEQ_JOINT
+            assert (m.eq_obj1id[link.id], m.eq_obj2id[link.id]) == tuple(
+                m.joint(f"{side}_dex1_finger_joint_{i}").id for i in (1, 2)
+            )
         assert not p.evaluator.result(p.data)["passed"]
         assert not p.fallen and p.data.ncon > 0
         a = p.snapshot()
@@ -337,6 +346,20 @@ def test_randomized_physics(task):
         )
     finally:
         p.worker.close()
+
+
+def test_jaws_stay_centred_under_lateral_load():
+    m, _ = world.load("navigation", world.streams(22)[1][0])
+    d = mj.MjData(m)
+    # Start in free space, halfway open. Opposite signs on the two slide
+    # coordinates push both fingers in the same physical direction.
+    d.joint("pelvis").qpos[2] = 3.0
+    hands = Transducers(m, np.random.default_rng(1))
+    d.qfrc_applied[hands.hand_v] = [2.0, -2.0]
+    for _ in range(50):
+        mj.mj_step(m, d)
+        positions = d.qpos[hands.hand_q]
+        assert np.max(np.abs(positions[:, 0] - positions[:, 1])) / 2 < 0.0005
 
 
 def test_tracking_and_gait():

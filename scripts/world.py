@@ -51,6 +51,19 @@ def scene_tree(task, rng):
     for k in ("meshdir", "texturedir"):
         compiler = root.find("compiler")
         compiler.set(k, str(source.parent / compiler.get(k, ".")))
+    # Opposite slide axes give symmetric finger motion when the two joint
+    # coordinates match. Couple each hand internally, leaving contacts free.
+    equality = ET.SubElement(root, "equality")
+    for side in ("left", "right"):
+        ET.SubElement(
+            equality,
+            "joint",
+            name=f"{side}_dex1_linkage",
+            joint1=f"{side}_dex1_finger_joint_1",
+            joint2=f"{side}_dex1_finger_joint_2",
+            polycoef="0 1 0 0 0",
+            solref="0.004 1",
+        )
     world = root.find("worldbody")
     world.remove(world.find("body[@name='transfer_block']"))
     mat = world.find("body[@name='transfer_mat']")
