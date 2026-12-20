@@ -7,10 +7,8 @@ from unittest.mock import Mock
 import pytest
 
 
-@pytest.mark.parametrize(
-    "scene,limit", [("bottle", 40), ("dial", 30), ("drawer", 60), ("navigation", 70)]
-)
-def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene, limit):
+@pytest.mark.parametrize("scene", ["bottle", "dial", "drawer", "navigation"])
+def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     import trial
 
@@ -26,9 +24,9 @@ def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene, limit):
     run = Mock(return_value=Mock(returncode=0, stdout=""))
     monkeypatch.setattr(trial.subprocess, "run", run)
     trial.attempt(tmp_path, scene)
-    simulator.assert_called_once_with(max_motions=limit, scene=scene)
+    simulator.assert_called_once_with(max_motions=100, scene=scene)
     run.assert_called_once()
     assert run.call_args.kwargs["timeout"] == 660
     prompt = run.call_args.args[0][-1]
-    assert f"{limit} simulated movement commands and 660 seconds" in prompt
+    assert "100 simulated movement commands and 660 seconds" in prompt
     assert "recovery instructions" in prompt

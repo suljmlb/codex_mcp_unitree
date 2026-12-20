@@ -42,11 +42,11 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 The shared [recovery instructions](src/unitree_g1_mcp/guidelines/recovery.txt) are included in `guide` for every task. After a confirmed miss, inspect fresh views and try an adjusted approach while feedback remains reliable. A prediction about running out of moves is insufficient reason to quit. Unknown command outcomes and operator stops still take precedence.
 
-For the three stationary tasks, the [repositioning guide](src/unitree_g1_mcp/guidelines/reposition.txt) calls for setting down any carried object, releasing handles and returning both arms to the ready pose before stepping. Navigation requires carrying the bottle while walking, so it has separate travel instructions. **`neutral_pose` opens both grippers.** Use it only with empty hands and a clear path.
+The [repositioning guide](src/unitree_g1_mcp/guidelines/reposition.txt) calls for releasing handles and returning both empty hands to the ready pose before stepping. Bottle transfer allows a short sideways step during placement with the load secure, the carrying elbow bent and the free arm tucked. Navigation requires carrying the bottle while walking, so it has separate travel instructions. **`neutral_pose` opens both grippers.** Use it only with empty hands and a clear path.
 
 * [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and shortens each reach near the bottle. During transfer, the agent checks for several centimetres of clearance below the bottle and verifies that the base rests flat before release.
 * [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
-* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle. The agent releases the handle before repositioning or transferring the tin, clears the rim during transfer and re-grasps from a settled stance after placement.
+* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle. The agent releases the handle before repositioning or transferring the tin, clears the rim during transfer and re-grasps from a settled stance after placement. The drawer front and a fixed cabinet rail hide the tray when shut. Compare the seam with the initial closed view too, since the tin can disappear before full closure. The evaluator still requires a gap of at most 1 cm.
 * [Bottle navigation](src/unitree_g1_mcp/guidelines/navigation.txt) asks the agent to pick up the bottle, turn to find the green A4 sheet, carry the bottle with bent elbows, then place it upright on the sheet.
 
 Edit the packaged text files before launching a new session. Keep them independent of any layout, private simulator data or previous run. Rebuild the wheel if using a packaged installation.
@@ -73,14 +73,7 @@ All three cameras supply RGB only. Depth and segmentation rendering are disabled
 
 ## One bounded live trial
 
-From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial`, `--scene drawer` or `--scene navigation` to change the task. Each automated trial allows **eleven minutes (660 seconds)** and a task-specific movement budget.
-
-| Task | Admitted movements |
-| --- | ---: |
-| Bottle transfer | 40 |
-| Dial rotation | 30 |
-| Drawer storage | 60 |
-| Bottle navigation | 70 |
+From this checkout, `.venv/bin/python scripts/trial.py --live` explicitly authorizes one automatic attempt with the installed CLI's existing ChatGPT login. It starts its own random bottle episode. Append `--scene dial`, `--scene drawer` or `--scene navigation` to change the task. All four tasks allow **100 movement commands** per automated trial, with an **11-minute (660-second)** time limit.
 
 The timer includes CLI startup, reasoning, waiting for the model and executing commands. Every admitted movement consumes one slot, including a failed attempt. Observations, rejected requests, Stop and Done do not use movement slots. The launcher scopes tool approvals to this simulator for that invocation. It does not need a running simulator or a separate pilot. Run this only when you intend to send simulated sensor data to the model service.
 
@@ -96,7 +89,7 @@ Operator observer and Stop ←→ simulation, camera renderer and private evalua
                                   separate System 0 process
 ```
 
-* [world.py](scripts/world.py) builds the private scene and separately exports a fixed model of the robot alone. [plant.py](scripts/plant.py) emulates physical sensors and motors. [system0.py](scripts/system0.py) estimates motion, runs the ONNX networks and generates motor efforts. Its input is a fixed 284-byte message.
+* [world.py](scripts/world.py) builds the private scene and separately exports a fixed model of the robot alone. [plant.py](scripts/plant.py) emulates physical sensors and motors. [system0.py](scripts/system0.py) receives a fixed 284-byte message, estimates motion, runs the ONNX networks and sends motor commands. The [arm drives](docs/boundary.md#arm-motor-feedback) apply feedback locally with noisy encoder readings. The worker receives the same readings one tick later.
 * [sensor_deck.py](scripts/sensor_deck.py) renders delayed RGB and records the episode. [supervise.py](scripts/supervise.py) accepts only the guarded local connection and an operator Stop. [isolation.py](scripts/isolation.py) checks file and network denials before launching the actor.
 * [backend.py](src/unitree_g1_mcp/backend.py) refuses legacy episodes, detects a changed run and takes an exclusive writer lock. [session.py](src/unitree_g1_mcp/session.py) checks fresh observations and records command receipts. [observations.py](src/unitree_g1_mcp/observations.py) projects permitted readings and strips image metadata.
 * Private `runs/<run>/` contains setup, History photographs, RGB video, a result on Done and a summary on normal shutdown. `runs/audit/<session>/` stores the tool catalog, requests, dispatches, receipts, responses and delivered images. Git ignores this storage.

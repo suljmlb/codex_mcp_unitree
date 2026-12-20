@@ -14,7 +14,7 @@
 
 **Fourth benchmark.** [Bottle navigation](../README.md#bottle-navigation) requires a grasp and lift, a visual search, a walk toward the green A4 sheet while carrying the bottle, and complete placement on the sheet. The [private evaluator](../scripts/navigation.py) checks line of sight from a camera as a proxy for noticing the paper. The existing motor policies and tool schemas are unchanged. A fixed physics replay passed. Blind navigation performance remains unmeasured.
 
-**Current automatic limits.** Each attempt has 660 wall seconds and up to 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. There is no automatic transfer of episode history between attempts. The next useful experiment is a fresh blind batch with the code, guides and scoring rules held fixed.
+**Current automatic limits.** Each automatic trial allows 100 movements and 660 seconds on every task. There is no automatic transfer of episode history between attempts. The next useful experiment is a fresh blind batch with the code, guides and scoring rules held fixed.
 
 **Start here on this Mac** · `/Users/sul_jmlb/Desktop/codex_mcp_unitree` · [Short handoff](handoff-summary.md) · [README](../README.md) · [Operating guide](agent.md) · [Tool schemas](tools.json) · [Sensor and isolation details](boundary.md)
 
@@ -68,14 +68,14 @@ The two feedback loops run at very different speeds. Codex checks RGB views **be
 
 [The plant](../scripts/plant.py) samples only the emulated body encoders, gyro, accelerometer and gripper motors. It adds bias, noise, quantization and a one-tick delay after initialization. The 68 values are 29 positions, 29 rates, three gyro axes, three acceleration axes, two gripper positions and two gripper rates. Each gripper models one motor from the mean of two simulated finger slides.
 
-The plant communicates with [System 0](../scripts/system0.py) using fixed-size little-endian packets over pipes. Input is 284 bytes (`<4Bd68f`) including a command header and magnitude. Output is 158 bytes (`<BB39f`) containing status, walking mode, 29 joint torques, two jaw efforts and estimated body state. A missing, late or invalid reply latches a fault. There is no fallback to a controller with simulator access.
+The plant communicates with [System 0](../scripts/system0.py) using fixed-size little-endian packets over pipes. Input is 284 bytes (`<4Bd68f`) including a command header and magnitude. Output is 214 bytes (`<BB53f`) containing status, walking mode, 15 leg and waist torques, 14 arm position targets, 14 gravity compensation torques, two jaw efforts and estimated body state. A missing, late or invalid reply latches a fault. There is no fallback to a controller with simulator access.
 
 | Function | Implementation |
 | --- | --- |
 | Balance and walking | At 50 Hz of simulated time, the SONIC Gear Balance or Walk ONNX network consumes six consecutive 86-feature observations. Its 15 targets cover 12 leg and three waist joints. |
 | Body estimation | Start with level soles, integrate the gyro, correct tilt using the accelerometer and estimate displacement from weighted sole motion. Heading can drift. Foot slip can corrupt travel estimates. |
 | Arm motion | A fixed robot-only model computes wrist position from measured joint angles. Damped inverse kinematics moves a nominal grip centre 155 mm along the wrist axis while trying to preserve orientation. Joint jogs can also move the fingertips. |
-| Motor control | At 500 Hz of simulated time, joint position and velocity feedback drive the motors with unloaded arm gravity compensation. A separate limited controller opens or closes each gripper. A completed command can undershoot. |
+| Motor control | At 500 Hz the [simulated arm drives](boundary.md#arm-motor-feedback) apply position and speed feedback using local noisy encoders. The worker receives those measurements one tick later and supplies arm targets and unloaded gravity compensation. A separate limited controller opens or closes each gripper. A completed command can undershoot. |
 
 System 0 uses MuJoCo as a kinematics library on a stripped robot mechanism. It has no copy of the room or the simulated robot's true floating-base pose. [The world builder](../scripts/world.py) creates the separate physical scene. It varies placement, starting stance, lighting, camera mounting and field of view, friction, mass and some object properties. The three tasks still share one kitchen.
 
@@ -117,7 +117,7 @@ The [automatic launcher](../scripts/actor.py) starts an ephemeral session with m
 | Packaged file | Procedure requested from Codex |
 | --- | --- |
 | [recovery.txt](../src/unitree_g1_mcp/guidelines/recovery.txt) · all tasks | After a confirmed miss, inspect and change the approach. |
-| [reposition.txt](../src/unitree_g1_mcp/guidelines/reposition.txt) · original three tasks | Before walking or turning, put down any load, release handles, clear both hands and return both arms to ready. Check clearance before stepping and realign afterward. For transfers, follow a test lift with enough height to clear the full route. |
+| [reposition.txt](../src/unitree_g1_mcp/guidelines/reposition.txt) · original three tasks | Before repositioning, normally put down the load, release handles and return both arms to ready. The bottle guide allows a short sideways step for placement with the elbow bent and the free arm tucked. Check clearance before stepping and realign afterward. For transfers, follow a test lift with enough height to clear the full route. |
 | [bottle.txt](../src/unitree_g1_mcp/guidelines/bottle.txt) | Choose a stance for both grasp and placement. Check alignment with the unused wrist, shorten reaches near the bottle and recheck after stepping. Verify the grasp with a short lift. Raise the base several centimetres before moving sideways. Check that it rests flat before opening and withdrawing. |
 | [dial.txt](../src/unitree_g1_mcp/guidelines/dial.txt) | At the target, hold the arm and wrist still while opening a closed gripper. Check both fingers, withdraw separately along a clear path and recheck the pointer. |
 | [drawer.txt](../src/unitree_g1_mcp/guidelines/drawer.txt) | Keep feet planted while holding the handle. Release it after opening and throughout the transfer. Clear the rim with the tin and fingers, verify placement, settle into position, re-grasp the handle and close the drawer. |
@@ -171,7 +171,7 @@ scripts/runtime -m pytest -c scripts/physics.ini -q -p no:cacheprovider scripts/
 
 ### Interactive operation
 
-In one terminal run `./simulate --scene bottle --max-motions 40`. The other choices are `dial`, `drawer` and `navigation`. The default port is 8771. Keep the private observer link with the human operator. Use **Stop action** or Esc to interrupt. In a second terminal run `./pilot --act` and follow the temporary profile's device sign-in. Use `./pilot` alone for a read-only sensor check. Match `--port` on both commands if changing it.
+In one terminal run `./simulate --scene bottle --max-motions 100`. The other choices are `dial`, `drawer` and `navigation`. The default port is 8771. Keep the private observer link with the human operator. Use **Stop action** or Esc to interrupt. In a second terminal run `./pilot --act` and follow the temporary profile's device sign-in. Use `./pilot` alone for a read-only sensor check. Match `--port` on both commands if changing it.
 
 Exit the pilot, then end the simulator with Control-C and wait for recording finalization. Start a fresh simulator and actor for a clean episode. Interactive use has no automatic trial timer. Its motion cap is optional. The operator can repeat a layout with the simulator's private `--seed` option. Replaying a layout preserves initial conditions while decisions and timing can vary.
 
@@ -187,7 +187,7 @@ Exit the pilot, then end the simulator with Control-C and wait for recording fin
 | What ends or limits an attempt | Current behavior |
 | --- | --- |
 | Time limit | The launcher gives the Codex process 660 seconds including CLI startup, reasoning, network delays, tool calls and motion. Simulator setup and teardown are outside the clock. |
-| Movement limit | The supervisor admits 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. Each accepted movement costs one slot even if execution fails. Reads, rejected requests, `stop` and `done` are free. After the last move Codex can still inspect the scene and claim completion. |
+| Movement limit | The supervisor admits up to 100 movements per trial on every task. Each accepted movement costs one slot even if execution fails. Reads, rejected requests, `stop` and `done` are free. After the last move Codex can still inspect the scene and claim completion. |
 | Agent decision | Codex can call `done` or end its turn without a claim. A missed grasp alone has no automatic termination rule. The guide asks the agent to recover while reliable feedback and useful options remain. |
 | Intervention or fault | A Stop interrupts motion. An unknown outcome, lost controller or other fault can block further actions. Inspect the audit and supervisor exit before attributing an early finish to the clock. |
 
@@ -225,7 +225,7 @@ These video links show motion only. They omit deliberation and waiting time. The
 | Replay | Revision | Moves | What happened |
 | --- | --- | ---: | --- |
 | [Bottle 1][bottle1] | `ccaba1f` | 40/40 | Final state passed. The bottle remained standing at a 7° lean, partly over the mat edge. Codex withheld `done` because the entire base was not on the mat. |
-| [Bottle 2][bottle2] | `4057dc0` | 40/40 | Passed. A lateral step helped overcome limited reach during transport. The revised shared guide now asks the agent to put down a load before repositioning. |
+| [Bottle 2][bottle2] | `4057dc0` | 40/40 | Passed. A lateral step helped overcome limited reach during transport. The bottle guide allows short sideways placement adjustments with the load secure and both arms tucked. |
 | [Dial 1][dial1] | `5639cec` | 20/30 | Passed. The open gripper withdrew and the pointer settled at 48.41°. This layout was excluded from both subsequent retries. |
 | [Dial 2][dial2] | `4057dc0` | 19/30 | Passed. One fingertip nudged the knob in 5–6 mm commanded steps, moved sideways to break contact and withdrew. Final angle was 45.04°. |
 | [Drawer 1][drawer1] | `4057dc0` | 55/60 | Passed. After an empty closure, Codex changed wrist pitch and picked up the tin. The drawer ended 4.3 mm open with the tin inside. |

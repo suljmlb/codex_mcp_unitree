@@ -17,8 +17,9 @@ from scipy.spatial.transform import Rotation
 # opcode, side or arm joint, axis, frame, magnitude, q[29], dq[29], body
 # gyro[3], accelerometer[3], two gripper motor positions and velocities.
 INPUT = struct.Struct("<4Bd68f")
-# status, walking, 29 torques, two gripper efforts, x/y/yaw/height and IMU attitude
-OUTPUT = struct.Struct("<BB39f")
+# status, walking, 15 lower torques, 14 arm targets, 14 arm feedforward
+# torques, two gripper efforts, x/y/yaw/height and IMU attitude
+OUTPUT = struct.Struct("<BB53f")
 IDLE, ACTIVE, REJECTED, FALL = range(4)
 NONE, ARM, JOG, GRIP, TRAVEL, NEUTRAL, STOP, ZERO = range(8)
 SIDES = ("left", "right")
@@ -48,6 +49,11 @@ PERIOD = DT * DECIMATION
 GRIP_OFFSET = np.array([0.155, 0.0, 0.0])
 OPEN = 0.0245
 CLOSED = -0.020
+
+
+def arm_servo(target, feedforward, position, velocity):
+    """Motor-side PD with zero desired speed and fixed per-joint gains."""
+    return feedforward + KP[15:] * (target - position) - KD[15:] * velocity
 
 
 class SonicGear:
@@ -326,15 +332,24 @@ class Controller:
         elif op:
             raise ValueError("Command outside policy tick")
         self.ticks += 1
-        effort = KP * (self.target - q) - KD * dq
-        effort[15:] += fk.gravity[fk.dofs[15:]]
+        lower_effort = KP[:15] * (self.target[:15] - q[:15]) - KD[:15] * dq[:15]
+        arm_gravity = fk.gravity[fk.dofs[15:]]
         jaws = np.clip(2000 * (self.hands - motors) - 15 * vel, -20, 20)
         c, s = math.cos(self.home[2]), math.sin(self.home[2])
         xy = np.array([[c, s], [-s, c]]) @ (fk.xy - self.home[:2])
         heading = math.remainder(fk.yaw - self.home[2], math.tau)
         state = FALL if fk.rotation[2, 2] < 0.35 or fk.height < 0.35 else self.status
         return OUTPUT.pack(
-            state, self.gear.walking, *effort, *jaws, *xy, heading, fk.height, *fk.quat
+            state,
+            self.gear.walking,
+            *lower_effort,
+            *self.target[15:],
+            *arm_gravity,
+            *jaws,
+            *xy,
+            heading,
+            fk.height,
+            *fk.quat,
         )
 
 

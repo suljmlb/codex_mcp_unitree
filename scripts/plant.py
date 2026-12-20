@@ -188,6 +188,12 @@ class Transducers:
         self.pending = current
         return result
 
+    def arm_effort(self, target, feedforward):
+        # A drive sees its own noisy encoder before that sample travels to
+        # the host. Keep the one-tick telemetry delay for the worker and MCP.
+        local = self.pending
+        return wire.arm_servo(target, feedforward, local[15:29], local[44:58])
+
 
 class Plant:
     def __init__(self, task, layout, sensing):
@@ -234,12 +240,13 @@ class Plant:
             status, self.walking, v = self.worker.transact(
                 command if not sub else EMPTY, self.reading
             )
-            self.estimate = v[31:]
+            self.estimate = v[45:]
             if status == wire.FALL:
                 self.fallen = True
                 raise RobotFell("Estimated loss of balance")
-            d.ctrl[self.act] = v[:29]
-            d.ctrl[self.hand_act] = v[29:31, None]
+            d.ctrl[self.act[:15]] = v[:15]
+            d.ctrl[self.act[15:]] = self.sensors.arm_effort(v[15:29], v[29:43])
+            d.ctrl[self.hand_act] = v[43:45, None]
             np.clip(d.ctrl, m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1], out=d.ctrl)
             mj.mj_step(m, d)
             mj.mj_forward(m, d)

@@ -205,6 +205,55 @@ def test_sensor_channel():
         )
 
 
+def test_arm_drives_use_local_noisy_encoders_before_telemetry_delay():
+    m, _ = world.load("bottle", world.streams(2)[1][0])
+    s = Transducers(m, np.random.default_rng(19))
+    d = mj.MjData(m)
+    old = s.sample(d)
+    d.qpos[s.addr[15:]] = ctrl.READY
+    d.qvel[s.vel[15:]] = np.linspace(-0.7, 0.7, 14)
+    delayed = s.sample(d)
+    np.testing.assert_array_equal(delayed, old)
+    gravity = np.linspace(-1, 1, 14)
+    effort = s.arm_effort(ctrl.READY, gravity)
+    # The next worker packet must contain exactly the measurements used by
+    # the drives, including their bias, noise and quantization.
+    measured = s.sample(d)
+    q, dq = measured[15:29], measured[44:58]
+    assert not np.array_equal(q, ctrl.READY)
+    assert not np.array_equal(dq, d.qvel[s.vel[15:]])
+    expected = gravity + ctrl.KP[15:] * (ctrl.READY - q) - ctrl.KD[15:] * dq
+    np.testing.assert_allclose(effort, expected)
+
+
+def test_extended_arms_settle_after_a_shoulder_disturbance():
+    p = Plant("bottle", *world.streams(58)[1][:2])
+    try:
+        # A near-straight elbow couples shoulder yaw and wrist roll. Start
+        # both arms here with opposite 1 rad/s perturbations, then hold.
+        for side, sign in (("left", -1), ("right", 1)):
+            i = ctrl.NAMES.index(side + "_shoulder_pitch")
+            p.data.qpos[p.sensors.addr[i : i + 7]] = [
+                -1.54,
+                -0.09 * sign,
+                -0.09 * sign,
+                1.41,
+                0.18 * sign,
+                0.02,
+                -0.21 * sign,
+            ]
+            p.data.qvel[p.sensors.vel[i + 2]] = sign
+        p.sensors.pending = None  # Initialize telemetry at the test pose.
+        p.step((ctrl.STOP, 0, 0, 0, 0.0))
+        for _ in range(50):
+            p.step()
+        for _ in range(30):
+            p.step()
+            assert np.max(np.abs(p.reading[44:58])) < 0.05
+    finally:
+        p.worker.close()
+
+
 @pytest.mark.parametrize(
     "shape,dtype",
     [
@@ -346,6 +395,38 @@ def test_randomized_physics(task):
         )
     finally:
         p.worker.close()
+
+
+def test_drawer_front_hides_interior_without_blocking_slide():
+    m, _ = world.load("drawer", world.streams(22)[1][0])
+    d = mj.MjData(m)
+    case = m.body("practice_drawer_cabinet").id
+    tray = m.body("practice_drawer").id
+    rail = m.geom("drawer_case_rail")
+    face = m.geom("drawer_front")
+    assert rail.bodyid[0] == case and face.bodyid[0] == tray
+    # Check the closed aperture in cabinet coordinates, including the old
+    # sightline between the front lip and the underside of the cabinet top.
+    bottom = m.geom("drawer_case_bottom")
+    top = m.geom("drawer_case_top")
+    side = m.geom("drawer_case_side_1")
+    floor = m.geom("drawer_tray_bottom")
+    # Preserve hand clearance over the original lip and past the handle.
+    assert face.pos[2] + face.size[2] == pytest.approx(0.114)
+    assert face.size[1] == pytest.approx(0.144)
+    tin_top = floor.pos[2] + floor.size[2] + 2 * m.geom("tin_body").size[1]
+    assert tin_top + 0.005 < rail.pos[2] - rail.size[2]
+    assert face.pos[2] - face.size[2] < bottom.pos[2] + bottom.size[2]
+    assert face.pos[2] + face.size[2] > rail.pos[2] - rail.size[2]
+    assert rail.pos[2] + rail.size[2] == pytest.approx(top.pos[2] - top.size[2])
+    assert face.size[1] > rail.size[1]
+    assert rail.size[1] == pytest.approx(side.pos[1] - side.size[1])
+    for panel in (rail, side, bottom):
+        assert panel.pos[0] + panel.size[0] < face.pos[0] - face.size[0]
+    for opening in np.linspace(*m.joint("practice_drawer_slide").range, 11):
+        d.joint("practice_drawer_slide").qpos[0] = opening
+        mj.mj_fwdPosition(m, d)
+        assert not any(set(m.geom_bodyid[pair]) == {case, tray} for pair in d.contact.geom)
 
 
 def test_jaws_stay_centred_under_lateral_load():

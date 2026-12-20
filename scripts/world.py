@@ -44,6 +44,30 @@ def shift(world, name, x, y):
     return body
 
 
+def enclose_drawer(cabinet):
+    # Keep the original lip height, width and handle clearance. The face
+    # overlaps the frame by 2 mm on all sides with 1 mm running clearance.
+    def panel(name, pos, size):
+        cabinet.find(f".//geom[@name='drawer_{name}']").attrib.update(pos=pos, size=size)
+
+    panel("front", ".20 0 .064", ".01 .144 .050")
+    panel("case_bottom", "-.0155 0 .008", ".2045 .164 .008")
+    for sign in (-1, 1):
+        panel(f"case_side_{sign}", f"-.0155 {sign * 0.153} .099", ".2045 .011 .083")
+        panel(f"tray_side_{sign}", f"0 {sign * 0.132} .069", ".17 .008 .041")
+    # The thinner tray floor leaves 7 mm above the upright tin under the
+    # fixed rail. The sliding side panels pass 2 mm below the rail.
+    panel("tray_bottom", "0 0 .024", ".19 .14 .004")
+    panel("tray_back", "-.18 0 .078", ".01 .14 .050")
+    # A pale lining contrasts with both the wood front and the orange tin.
+    for geom in cabinet.iter("geom"):
+        if geom.get("name", "").startswith("drawer_tray_"):
+            geom.set("rgba", ".78 .90 .96 1")
+    top = cabinet.find("geom[@name='drawer_case_top']")
+    rail = ET.SubElement(cabinet, "geom", top.attrib.copy())
+    rail.attrib.update(name="drawer_case_rail", pos=".181 0 .147", size=".008 .142 .035")
+
+
 def scene_tree(task, rng):
     rooms = catalog()
     source = rooms["countertop-transfer-seed0"].scene
@@ -107,7 +131,10 @@ def scene_tree(task, rng):
     elif task == "drawer":
         world.remove(mat)
         add_drawer(world, rooms["drawer-opening-seed0"].scene)
-        shift(world, "practice_drawer_cabinet", rng.uniform(-0.02, 0.04), rng.uniform(-0.03, 0.015))
+        cabinet = shift(
+            world, "practice_drawer_cabinet", rng.uniform(-0.02, 0.04), rng.uniform(-0.03, 0.015)
+        )
+        enclose_drawer(cabinet)
         obj = shift(world, "tin", rng.uniform(-0.05, 0.012), rng.uniform(-0.075, 0.025)).find(
             "geom"
         )

@@ -77,6 +77,14 @@ async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
         assert "Avoid grasping with the fingertips alone" in guide
         assert "retract the arms, step closer and reassess alignment" in guide
         assert "Perform a test lift before carrying" in guide
+    if scene == "bottle":
+        assert "walk sideways with the bottle" in guide
+        assert "free arm tucked" in guide
+        assert "Unless the task guide allows a short sideways step" in data["guide"]
+    if scene == "drawer":
+        assert "Never walk or turn while holding the handle" in guide
+        assert "initial closed view" in guide
+        assert "walk sideways with the bottle" not in guide
     if scene == "navigation":
         assert "green A4" in data["task"]
         assert "approximately 52 mm" in data["task"]

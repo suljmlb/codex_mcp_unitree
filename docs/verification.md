@@ -8,7 +8,7 @@ The suite passed 96 project tests and 24 sensor and physics tests. Coverage incl
 
 ## Original live Codex attempt
 
-These are historical checks from the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. See the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md#7-evaluation-and-evidence) for subsequent blind trials on all three tasks.
+These are historical checks from the original 180-second, 12-movement protocol. The current [live trial](../README.md#one-bounded-live-trial) allows 660 seconds and up to 100 movements for every task. See the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md#7-evaluation-and-evidence) for subsequent blind trials on all three tasks.
 
 A signed-in Codex CLI controlled one randomized bottle episode through the restricted MCP. The goal was to release the bottle upright on the blue mat. The acting session received no solution, coordinates, prior attempt or developer messages. It had 180 wall seconds, 12 simulated movements, and the normal Stop and Done operations. The same supervisory process owned the robot, video and private evaluator.
 

@@ -12,7 +12,7 @@ Keep this brief, the [engineering handoff](unitree-g1-mcp-handoff-2026-12-19.md)
 
 1. **Codex plans.** It sees synchronized RGB images from the head and both wrists, 29 joint angles, estimated jaw openings and drifting odometry. It chooses a small movement, studies the new views and decides whether to continue or recover.
 2. **The MCP bridge checks each command.** Its 13 tools cover observation, history, movement, interruption and completion. A movement requires a fresh, single-use observation ID. A receipt says whether the command ran. To verify a grasp, Codex has to see the object rise with the hand.
-3. **System 0 executes.** A separate process receives commands and 68 encoder and inertial measurements. SONIC-Gear Balance and Walk run at 50 Hz for the legs and waist. Local inverse kinematics and motor feedback control the arms and grippers. The motor loop runs at 500 Hz of simulated time.
+3. **System 0 executes.** A separate process receives commands and 68 encoder and inertial measurements. SONIC-Gear Balance and Walk run at 50 Hz for the legs and waist. Inverse kinematics produces arm targets. The [arm drives](boundary.md#arm-motor-feedback) close the feedback loop at 500 Hz using local noisy encoder samples, which reach System 0 one tick later. Gripper control is separate.
 4. **The simulator evaluates privately.** In v0.1 the controller still used privileged state. In v0.2 neither Codex nor System 0 receives depth, exact object locations, true robot pose, contact flags or scores. The simulator uses ground truth for physics, rendering and scoring. Sensor noise and timing remain engineering assumptions.
 
 ## What changed in practice
@@ -33,7 +33,7 @@ The [editable guides](../src/unitree_g1_mcp/guidelines/) carry lessons across tr
 
 The first blind batch passed 0/15. Five later attempts timed out during reported connectivity trouble. On [retrying those five layouts](../runs/retry-20261219-660s/report.md), three passed. After revising the guides, [both remaining layouts](../runs/clearance-20261219-660s/report.md) passed their final-state checks, but only Drawer 2 also met the benchmark requirement for a `done` claim. The retries reused selected layouts across revisions. In the [three subsequent Astra high trials](../runs/astra-high-20261219-660s/report.md), dial and drawer passed with a claim. Bottle transfer passed the blue-mat check with only partial overlap. Codex withheld its claim.
 
-Automatic trials allow 11 minutes each and 40 bottle transfer, 30 dial, 60 drawer or 70 navigation movements. Failed admitted movements count. Observations, rejected requests, `stop` and `done` are free. The latest local verification passed 96 project tests, 24 sensor and physics tests and the offline MCP smoke test.
+All four tasks allow 100 movements and 11 minutes per automatic trial. Failed admitted movements count. Observations, rejected requests, `stop` and `done` are free. The latest local verification passed 96 project tests, 30 sensor and physics tests and the offline MCP smoke test.
 
 ## Where to continue
 
