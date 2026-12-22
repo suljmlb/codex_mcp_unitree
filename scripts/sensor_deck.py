@@ -103,6 +103,8 @@ class GripMovie(Movie):
 class SensorDeck(Deck):
     """Reuse event handling, pacing and episode storage, never the legacy robot controller."""
 
+    timeline = None  # Optional operator log, separate from the camera and control channels.
+
     def __init__(self, storage, seed=None):
         self.memory = Episode(storage)
         seed, (layout, sensors, self.optics) = streams(seed)
@@ -170,6 +172,7 @@ class SensorDeck(Deck):
             result={
                 "status": s["result"]["status"],
                 "estimatedDisplacementCm": displacement if sequence == s["sequence"] else None,
+                "headingErrorDeg": s.get("headingErrorDeg"),
             },
             stopGeneration=generation,
             completion={"declaredDone": True} if s["completion"] else None,
@@ -184,6 +187,9 @@ class SensorDeck(Deck):
                 self.paused = True
             return "Episode ended"
         b = self.sim.b
+        if self.timeline is not None:
+            interval = dict(sequence=self.sequence, start=self.frame[1])
+            self.timeline["moves"].append(interval)
         if job["type"] == "arm":
             # Plant.step replaces both arrays each tick. Keep the last pre-command sample.
             before = (b.reading, b.estimate)
@@ -193,6 +199,8 @@ class SensorDeck(Deck):
             self.sim.hold()
             raise
         finally:
+            if self.timeline is not None:
+                interval["end"] = self.frame[1]
             if job["type"] == "arm":
                 after = (b.reading, b.estimate)
                 cm = arm_feedback.displacement_cm(self.feedback_fk, objective(job), before, after)
@@ -250,6 +258,8 @@ class SensorDeck(Deck):
             if item and item.movie:
                 try:
                     item.movie.append(views, stamp)
+                    if self.timeline is not None:
+                        self.timeline["frames"].append(stamp)
                 except Exception:
                     item.movie.finish("Video encoder failed")
             live = not self.rgb or now - self.viewer <= 2

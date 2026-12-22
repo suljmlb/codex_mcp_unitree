@@ -132,7 +132,9 @@ def test_arm_feedback_is_bound_to_one_command(feedback_fk):
         return "Command finished"
 
     b.execute = execute
-    deck = SimpleNamespace(sim=SimpleNamespace(b=b), sequence=1, feedback_fk=feedback_fk)
+    deck = SimpleNamespace(
+        sim=SimpleNamespace(b=b), sequence=1, feedback_fk=feedback_fk, timeline=None
+    )
     assert SensorDeck.execute(deck, job, None) == "Command finished"
     assert deck.arm_feedback == (1, 1.2)
     deck.sequence = 2
@@ -140,6 +142,25 @@ def test_arm_feedback_is_bound_to_one_command(feedback_fk):
     b.execute = lambda request: "Command finished"
     assert SensorDeck.execute(deck, job, None) == "Command finished"
     assert deck.arm_feedback == (2, None)
+
+
+def test_caption_timing_records_a_movement_even_when_interrupted():
+    import sensor_deck
+
+    def execute(job):
+        deck.frame = (1, 4.3)
+        raise sensor_deck.Stopped()
+
+    deck = SimpleNamespace(
+        sim=SimpleNamespace(b=SimpleNamespace(execute=execute), hold=lambda: None),
+        sequence=7,
+        frame=(1, 3.8),
+        timeline={"moves": [], "frames": []},
+    )
+    job = {"type": "travel", "direction": "left", "amount": 10}
+    with pytest.raises(sensor_deck.Stopped):
+        SensorDeck.execute(deck, job, None)
+    assert deck.timeline["moves"] == [dict(sequence=7, start=3.8, end=4.3)]
 
 
 def test_worker_denials(tmp_path):
@@ -318,6 +339,56 @@ def test_gear_policy_matches_reference_on_synthetic_measurements(tmp_path):
         np.testing.assert_array_equal(policy.history.ravel(), reference.obs_buffer)
         np.testing.assert_array_equal(targets, expected)
         assert policy.walking == (reference.mode == "walk")
+
+
+def test_sidestep_reference_and_reset(tmp_path):
+    stage(tmp_path)
+    c = ctrl.Controller(tmp_path)
+    c.fk.xy = np.zeros(2)
+    c.fk.yaw = 0.0
+    c.plan_travel(2, 10)
+    c.fk.xy[:] = [0.03, 0.08]
+    c.fk.yaw = -0.1
+    c.plan_travel(2, 10)
+    assert c.heading_target == 0.0
+    np.testing.assert_allclose(c.shift, [-0.03, 0.12])
+    # A large miss cannot reverse a small step back to the right.
+    c.fk.xy[:] = 0
+    c.fk.yaw = 0.0
+    c.plan_travel(3, 5)
+    np.testing.assert_allclose(c.shift, [0, -0.025])
+    for axis in (0, 1, 4, 5):
+        c.plan_travel(axis, 10)
+        c.fk.yaw += 0.2
+        c.plan_travel(2, 10)
+        assert c.heading_target == c.fk.yaw
+    for kind in (ctrl.STOP, ctrl.ZERO):
+        c.begin(kind, 0, 0, 0, 0, c.target)
+        assert c.heading_target is None
+        c.fk.yaw -= 0.2
+        c.plan_travel(2, 10)
+        assert c.heading_target == c.fk.yaw
+    c.ticks += ctrl.SIDE_MEMORY_TICKS + 1
+    c.fk.yaw = 1.2
+    c.plan_travel(3, 10)
+    assert c.heading_target == c.fk.yaw
+
+
+def test_late_sidestep_correction_only_turns_and_then_settles(tmp_path):
+    stage(tmp_path)
+    c = ctrl.Controller(tmp_path)
+    c.fk.xy = np.zeros(2)
+    c.fk.yaw = -np.pi + 0.06
+    c.begin(ctrl.TRAVEL, 0, 2, 0, 10, c.target)
+    c.fk.yaw = np.pi - 0.06
+    c.progress = c.elapsed = c.seconds + 0.9
+    np.testing.assert_allclose(c.reference(None), [0, 0, 1.8 * 0.12])
+    c.progress = c.elapsed = c.seconds + 1.4
+    np.testing.assert_array_equal(c.reference(None), np.zeros(3))
+    c.progress = c.elapsed = c.seconds + 1.7
+    c.reference(None)
+    assert c.status == ctrl.IDLE
+    np.testing.assert_array_equal(c.reference(None), np.zeros(3))
 
 
 def test_replay_and_estimated_tilt(tmp_path):

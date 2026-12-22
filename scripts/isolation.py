@@ -60,7 +60,7 @@ def denied_checks(profile, port):
 
 
 @contextmanager
-def channel(port, *, sensors_only=False, experience=None):
+def channel(port, *, sensors_only=False, experience=None, action_notes=False):
     cli = shutil.which("codex")
     if not cli:
         raise RuntimeError("Codex CLI not found")
@@ -90,6 +90,8 @@ def channel(port, *, sensors_only=False, experience=None):
         command = [sys.executable, "-m", "unitree_g1_mcp", "--sim-port", str(port)]
         if sensors_only:
             command.append("--sensors-only")
+        if action_notes:
+            command.append("--action-notes")
         if experience is not None:
             command.extend(["--experience", experience])
         with relay_stream(address, command, bridge_env) as args:

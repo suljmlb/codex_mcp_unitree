@@ -1,4 +1,4 @@
-# Unitree G1 MCP · simulation v0.3
+# Unitree G1 MCP · simulation v0.4
 
 Codex controls a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head RGB camera and two wrist RGB cameras. The wrist cameras are part of the proposed build. Confirm the equipment and sensor access on your particular robot.
 
@@ -8,7 +8,7 @@ For example, a closing gripper can stop short. Codex sees the gap estimate and t
 
 [Operating guide](docs/agent.md) · [13 default tools and one optional read](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
-The [handoff summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) describe the v0.2 baseline. Keep both outside the acting session. The v0.3 bridge adds [opt-in cross-episode memory](#opt-in-cross-episode-memory) and retains the same sensor-only simulator and System 0.
+The [handoff summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) describe the v0.2 baseline. Keep both outside the acting session. v0.3 added [opt-in cross-episode memory](#opt-in-cross-episode-memory). v0.4 adds sidestep tracking, signed walk feedback, a shared RGB alignment guide and optional human comments on a selected excerpt.
 
 ## Run on this Mac
 
@@ -42,11 +42,19 @@ Exit the pilot to detach. No permanent registration is made. Gravity, balancing,
 
 The shared [recovery instructions](src/unitree_g1_mcp/guidelines/recovery.txt) are included in `guide` for every task. After a confirmed miss, inspect fresh views and try an adjusted approach while feedback remains reliable. A prediction about running out of moves is insufficient reason to quit. Unknown command outcomes and operator stops still take precedence.
 
-The [repositioning guide](src/unitree_g1_mcp/guidelines/reposition.txt) calls for releasing handles and returning both empty hands to the ready pose before stepping. Bottle transfer allows a short sideways step during placement with the load secure, the carrying elbow bent and the free arm tucked. Navigation requires carrying the bottle while walking, so it has separate travel instructions. **`neutral_pose` opens both grippers.** Use it only with empty hands and a clear path.
+The shared [alignment guide](src/unitree_g1_mcp/guidelines/alignment.txt) asks Codex to use fresh RGB views to verify alignment and correct unintended drift after each movement. A completed motion can undershoot, overshoot or turn the robot. Check the object and nearby landmarks before choosing a correction.
 
-* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and shortens each reach near the bottle. During transfer, the agent checks for several centimetres of clearance below the bottle and verifies that the base rests flat before release.
-* [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) separates opening the gripper from withdrawing the arm.
-* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle. The agent releases the handle before repositioning or transferring the tin, clears the rim during transfer and re-grasps from a settled stance after placement. The drawer front and a fixed cabinet rail hide the tray when shut. Compare the seam with the initial closed view too, since the tin can disappear before full closure. The evaluator still requires a gap of at most 1 cm.
+Each `walk` receipt keeps the original `estimated_change` and adds the requested distance, estimated forward and lateral travel in cm, estimated heading change during the step and accumulated heading error in degrees. Forward and left are positive. The new distances use the robot's facing direction at the start of that step. A negative heading error means the robot estimates it faces to the right of the intended direction.
+
+During repeated sidesteps, System 0 keeps the first estimated heading and a running target position. It uses joint and inertial readings to correct the next sidestep, with position correction limited to 5 cm or half the requested distance, whichever is smaller. It can continue correcting heading briefly while settling. Camera checks and arm commands preserve the reference. A forward or backward walk, explicit turn, stop, odometry reset or gap of more than 60 simulated seconds between sidestep starts resets it. There is no extra walk while idle. The estimates can still drift.
+
+The shared [vocabulary](src/unitree_g1_mcp/guidelines/vocabulary.txt) requires the phrase **original pickup location** in Codex Notes and reports whenever the agent refers to where an object was before the first grasp. Later placements and re-grasps do not change that reference.
+
+The [repositioning guide](src/unitree_g1_mcp/guidelines/reposition.txt) covers arm posture and clearance. Each task sets its own carrying rules. **`neutral_pose` opens both grippers.** Use it only with empty hands and a clear path.
+
+* [Bottle transfer](src/unitree_g1_mcp/guidelines/bottle.txt) uses the free wrist to check alignment and a test lift to check the grasp. If the mat is out of comfortable reach, the agent should bring the upright bottle close, tuck the free arm and take a short step if clear. It checks fresh views after each step, then plants its feet to place the bottle. An unsafe carry calls for a stable set-down.
+* [Dial rotation](src/unitree_g1_mcp/guidelines/dial.txt) keeps the feet planted while engaged and separates opening the gripper from withdrawing the arm.
+* [Drawer storage](src/unitree_g1_mcp/guidelines/drawer.txt) keeps the feet still while holding the handle or tin. If the tray is beyond reach, the agent returns the tin to its original pickup location, checks support, releases it and clears both arms before stepping and re-grasping. It releases the handle before transferring the tin and re-grasps the handle after placement. The drawer front and a fixed cabinet rail hide the tray when shut. Compare the seam with the initial closed view too, since the tin can disappear before full closure. The evaluator still requires a gap of at most 1 cm.
 * [Bottle navigation](src/unitree_g1_mcp/guidelines/navigation.txt) asks the agent to pick up the bottle, turn to find the green A4 sheet, carry the bottle with bent elbows, then place it upright on the sheet.
 
 Edit the packaged text files before launching a new session. Keep them independent of any layout, private simulator data or previous run. Rebuild the wheel if using a packaged installation.
@@ -79,16 +87,40 @@ The timer includes CLI startup, reasoning, waiting for the model and executing c
 
 The CLI ignores user configuration, uses an ephemeral session and writes its working database and log inside a temporary folder. Access to the existing Codex home is limited to the CLI's login and installation ID. The interactive pilot avoids this exception by signing in again. Both approaches use a local macOS sandbox. See [isolation limits](docs/boundary.md) before interpreting results.
 
+### Record public action captions
+
+Add `--action-notes` to a live trial to record the agent's stated purpose for each movement.
+
+```sh
+.venv/bin/python scripts/trial.py --live --scene bottle --model gpt-6.3-astra --reasoning-effort high --action-notes
+```
+
+In this mode each motion tool requires a short `action_note` in the same call. The agent describes a visible cue or measured effect and its immediate goal before the command runs. A caption can reflect a mistaken interpretation. It is a public description, independent of any hidden reasoning or later assessment. Writing it may use additional time within the trial budget.
+
+The [caption guide](src/unitree_g1_mcp/guidelines/action_notes.txt) applies to every task with notes enabled. Each visual claim must name its source using HEAD for the head camera, LEFT for the left wrist or RIGHT for the right wrist. A note might say “HEAD shows the bottle right of the mat. LEFT shows the base is clear. Move left.” A sensor estimate should identify what moved and where the number came from. For example, “Walk feedback estimates 7 cm of backward drift. Reach forward to compensate.”
+
+The note explains the upcoming command and can refer to feedback from an earlier move. The feedback line below it reports the displayed command's own result once it finishes. Camera attribution is an instruction to the agent. The bridge does not check the meaning of the caption or reject a motion for omitting a camera name.
+
+After shutdown, [the renderer](scripts/record_notes.py) creates `runs/<episode>/captioned.mp4` and `captions.json`. The original MP4 remains under `recordings/`. The extra panel below the RGB views shows the move number, command, caption and execution feedback. It keeps the note visible until the next movement. The renderer uses the saved frame timestamps so pauses omitted by the recorder do not shift later captions.
+
+The audit stores each caption against the request ID. The bridge strips it before passing the command to the robot or saving a receipt. The captions never enter exported experiences or human annotations. Omitting `--action-notes` preserves the usual tool schemas. Cross-episode memory is a separate option.
+
 ## Opt-in cross-episode memory
 
-By default each attempt starts without prior experience. An operator can save one contiguous excerpt from a closed session and select it for another attempt at the same task. For example, replace `EPISODE_ID` with the private episode ID printed by the earlier trial.
+By default each attempt starts without prior experience. An operator can save selected excerpts from one closed session and use them for another attempt at the same task. For example, replace `EPISODE_ID` with the private episode ID printed by the earlier trial.
 
 ```sh
 .venv/bin/python scripts/export_experience.py --episode EPISODE_ID --from-move 72 --to-move 78 --name placement_001
 .venv/bin/python scripts/trial.py --live --scene bottle --model gpt-6.3-astra --reasoning-effort high --experience placement_001
 ```
 
+To select only moves 59 and 69, use `--from-move 59 --to-move 59 --also 69 69` when exporting. Repeat `--also FIRST LAST` for each later, nonadjacent range. Each excerpt has its own opening observation and clock. The task summary identifies the breaks. Omitted commands and intermediate views stay out of the export.
+
 Omit `--experience placement_001` to run the control condition. The excerpt never selects the layout. The normal launcher still randomizes it. The model and effort flags apply to one invocation. Without them, the CLI selects its model and the trial uses medium effort.
+
+Each new export creates an empty `experiences/placement_001/annotation.txt` in the chosen bundle. To add your feedback, edit this UTF-8 text file before launch. You can refer to specific move numbers within that excerpt. Use only what a person could infer from the public commands, sensors and robot cameras. Leave out simulator measurements, outside views, scores and hidden layout details. The reader checks format and length (up to 2,000 characters). The operator is responsible for the content.
+
+Missing and blank files both produce an empty `get_task.experience.annotation`. The bridge supplies a comment once per task summary, separately from the recorded observations. It never generates labels or inherits comments when exporting a new excerpt. System 0 receives no comments or historical observations.
 
 The [exporter](scripts/export_experience.py) uses the MCP audit. It saves the observation used for the first command, each returned live observation and any extra live observations in between. It verifies the request against the input observation and the public receipt for each movement. A failed motion with a confirmed response is valid evidence. A missing response, ambiguous session or existing output folder stops the export. Store these private files in the ignored `experiences/<name>/` directory.
 

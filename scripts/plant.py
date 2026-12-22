@@ -240,7 +240,8 @@ class Plant:
             status, self.walking, v = self.worker.transact(
                 command if not sub else EMPTY, self.reading
             )
-            self.estimate = v[45:]
+            self.estimate = v[45:53]
+            self.heading_error = math.degrees(v[53])
             if status == wire.FALL:
                 self.fallen = True
                 raise RobotFell("Estimated loss of balance")
@@ -280,6 +281,7 @@ class Plant:
             odometry=dict(
                 x=round(float(x), 5), y=round(float(y), 5), heading=round(math.degrees(yaw), 3)
             ),
+            headingErrorDeg=round(self.heading_error, 3),
             hands={
                 s: dict(gap=round(float(np.clip(46 + 2000 * enc[64 + i], 6, 95))))
                 for i, s in enumerate(wire.SIDES)

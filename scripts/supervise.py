@@ -148,6 +148,7 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8771)
+    parser.add_argument("--record-timing", action="store_true")
     parser.add_argument(
         "--max-motions",
         type=int,
@@ -176,6 +177,8 @@ def main():
         (folder / "benchmark.txt").write_text(opts.scene)
         print("Loading simulated G1 and SONIC-Gear…", flush=True)
         deck = SensorDeck(folder, opts.seed)
+        if opts.record_timing:
+            deck.timeline = {"moves": [], "frames": []}
         server.RequestHandlerClass = protected_handler(deck, port, key, viewer, opts.max_motions)
         threads = [
             threading.Thread(target=fn, daemon=True)
@@ -202,6 +205,8 @@ def main():
             for thread in threads:
                 thread.join()
             deck.sim.b.worker.close()
+            if opts.record_timing:
+                (folder / "timing.json").write_text(json.dumps(deck.timeline))
             (folder / "exit.json").write_text(
                 json.dumps(
                     {

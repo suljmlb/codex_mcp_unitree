@@ -29,6 +29,15 @@ def render():
         "",
         REPOSITION,
         "",
+        "For [countertop transfer](../src/unitree_g1_mcp/guidelines/bottle.txt), "
+        "take short steps with the bottle held close if the target is beyond reach and "
+        "clearance allows. Check fresh RGB views after each step. Place with feet planted.",
+        "",
+        "For [drawer storage](../src/unitree_g1_mcp/guidelines/drawer.txt), keep your feet still "
+        "while holding the tin or handle. If the tray is out of reach, return the tin to its "
+        "original pickup location and release it before adjusting your stance. "
+        "Keep your feet still while engaged with the [dial](../src/unitree_g1_mcp/guidelines/dial.txt).",
+        "",
         "## Bottle navigation",
         "",
         "Follow the [navigation instructions](../src/unitree_g1_mcp/guidelines/navigation.txt) "

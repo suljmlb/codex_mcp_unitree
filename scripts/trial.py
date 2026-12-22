@@ -13,6 +13,7 @@ from actor import EXPERIENCE_PROMPT, PROMPT, ROOT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
+from unitree_g1_mcp.contracts import ACTION_NOTE_GUIDE
 from unitree_g1_mcp.experience import Experience
 from unitree_g1_mcp.tasks import TASKS
 
@@ -68,7 +69,9 @@ def print_settings(raw):
                 print("CLI", line.strip(), flush=True)
 
 
-def attempt(home, scene, *, experience=None, model=None, reasoning_effort="medium"):
+def attempt(
+    home, scene, *, experience=None, model=None, reasoning_effort="medium", action_notes=False
+):
     limit = MOTION_LIMITS[scene]
     intro = PROMPT
     if experience is not None:
@@ -81,8 +84,23 @@ def attempt(home, scene, *, experience=None, model=None, reasoning_effort="mediu
         + f" You have at most {limit} simulated movement commands and {SECONDS} seconds."
         " Report observed progress, recovery attempts and any remaining uncertainty."
     )
-    with simulator(max_motions=limit, scene=scene) as (port, viewer, folder):
-        with channel(port, experience=experience) as (workspace, env, prefix, args):
+    options = {"experience": experience}
+    simulator_options = {"max_motions": limit, "scene": scene}
+    if action_notes:
+        options["action_notes"] = True
+        simulator_options["record_timing"] = True
+        prompt += (
+            " For each movement, include action_note in the same tool call. Write one short "
+            "public caption for the video viewer in plain English (160 characters maximum). "
+            "Connect a specific visible cue or sensor reading to the immediate goal of the "
+            f"move. {ACTION_NOTE_GUIDE} "
+            "For example, 'HEAD shows the object right of the target. LEFT shows clearance. "
+            "Shift left.' Use only your own observations. "
+            "Express uncertainty if needed. No private reasoning or internal deliberation. "
+            "Do not include notes on reads, stop or done."
+        )
+    with simulator(**simulator_options) as (port, viewer, folder):
+        with channel(port, **options) as (workspace, env, prefix, args):
             env["CODEX_HOME"] = str(home)
             prefix[2] = account_profile(workspace, prefix[-1], home)
             denied_checks(prefix[2], port)
@@ -144,11 +162,18 @@ def attempt(home, scene, *, experience=None, model=None, reasoning_effort="mediu
             (state["completion"] or {}).get("passed"),
         )
     print("Private episode", folder.name)
+    if action_notes and state["sequence"]:
+        from record_notes import render
+
+        print("Captioned video", render(folder))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=tuple(MOTION_LIMITS), default="bottle")
+    parser.add_argument(
+        "--action-notes", action="store_true", help="Record a short agent caption per movement"
+    )
     parser.add_argument(
         "--experience", help="Send a selected prior excerpt with RGB and sensor readings"
     )
@@ -179,4 +204,5 @@ if __name__ == "__main__":
             experience=options.experience,
             model=options.model,
             reasoning_effort=options.reasoning_effort,
+            action_notes=options.action_notes,
         )

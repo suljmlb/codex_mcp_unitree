@@ -72,27 +72,55 @@ async def test_get_task_selects_only_the_reviewed_guidelines(rig, scene):
     recovery = files("unitree_g1_mcp").joinpath("guidelines", "recovery.txt")
     shared = recovery.read_text(encoding="utf-8").strip()
     assert shared and shared in data["guide"]
+    alignment = files("unitree_g1_mcp").joinpath("guidelines", "alignment.txt").read_text()
+    assert "fresh RGB views" in alignment and alignment.strip() in data["guide"]
+    assert "accumulated_heading_error_deg" in data["guide"]
+    assert 'exact phrase "original pickup location"' in data["guide"]
+    combined = data["guide"] + "\n" + guide
+    assert "set down any carried object" not in combined
+    assert "Keep your feet planted while holding an object" not in combined
+    assert "exact pickup spot" not in combined
+    if scene != "drawer":
+        assert "return the tin" not in combined
+    if scene != "navigation":
+        assert "Never walk in any direction or turn with either arm extended" in data["guide"]
+        assert "only when both hands are empty" in data["guide"]
     if scene in ("bottle", "navigation"):
         assert "both fingertips extend beyond the widest part" in guide
         assert "Avoid grasping with the fingertips alone" in guide
         assert "retract the arms, step closer and reassess alignment" in guide
         assert "Perform a test lift before carrying" in guide
     if scene == "bottle":
-        assert "walk sideways with the bottle" in guide
-        assert "free arm tucked" in guide
-        assert "Unless the task guide allows a short sideways step" in data["guide"]
+        assert "Never walk or turn while holding the bottle" not in combined
+        assert "put the bottle back" not in combined
+        assert "prefer a short step while holding the bottle" in guide
+        assert "gripping elbow bent" in guide and "free arm tucked" in guide
+        assert "including sideways" in guide and "After each step, stop" in guide
+        assert "Never use neutral_pose while carrying" in guide
+        assert "With feet planted, align" in guide
+    if scene == "dial":
+        assert "Keep your feet planted while engaged with the knob" in guide
     if scene == "drawer":
-        assert "Never walk or turn while holding the handle" in guide
+        assert "Never walk or turn while holding the handle or the tin" in guide
         assert "initial closed view" in guide
-        assert "walk sideways with the bottle" not in guide
+        steps = [
+            "return the tin to its original pickup location",
+            "verify stable support",
+            "open the gripper and confirm",
+            "return both empty arms to the ready pose",
+            "take a short step forward if safe",
+            "Re-grasp, test lift and align over the tray again",
+            "Lower the tin onto the tray",
+            "re-grasp it from the settled position",
+        ]
+        positions = [guide.index(step) for step in steps]
+        assert positions == sorted(positions)
     if scene == "navigation":
         assert "green A4" in data["task"]
         assert "approximately 52 mm" in data["task"]
-        assert "set down any carried object" not in data["guide"]
+        assert "Walk toward the paper" in guide
         assert "Never use neutral_pose while carrying" in guide
         assert "estimated_displacement_cm" in data["guide"]
-    else:
-        assert "set down any carried object" in data["guide"]
     assert not rig.backend.posts
 
 
@@ -439,3 +467,40 @@ async def test_exclusive_and_simulator_reuse(tmp_path):
     await a.close()
     b.bind()
     await b.close()
+
+
+async def test_missing_or_invalid_heading_error_is_unavailable(rig):
+    assert (await rig.backend.state()).heading_error_deg is None
+    for invalid in (True, "1.2", 181, -181, float("nan"), None):
+        rig.backend.raw["result"]["headingErrorDeg"] = invalid
+        assert (await rig.backend.state()).heading_error_deg is None
+
+
+@pytest.mark.parametrize(
+    "start,end,forward,left,turn",
+    [(90, 85, 4, -10, -5), (0, 8, 10, 4, 8), (179, -177, -9.929, -4.174, 4)],
+)
+async def test_walk_feedback_in_starting_frame(rig, monkeypatch, start, end, forward, left, turn):
+    rig.backend.raw["odometry"].update(x=0.5, y=0.4, heading=start)
+    submit = rig.backend.submit
+
+    async def step(payload, before):
+        sequence = await submit(payload, before)
+        rig.backend.raw["odometry"].update(x=0.6, y=0.44, heading=end)
+        rig.backend.raw["result"]["headingErrorDeg"] = -9.25
+        return sequence
+
+    monkeypatch.setattr(rig.backend, "submit", step)
+    obs = await invoke(rig, "observe")
+    result = await invoke(
+        rig, "walk", observation_id=obs["observation_id"], direction="right", distance_cm=10
+    )
+    receipt = result["action"]
+    assert receipt["execution"] == "completed"
+    assert receipt["estimated_change"] == dict(x_m=0.1, y_m=0.04, heading_deg=turn)
+    assert receipt["requested_distance_cm"] == 10
+    assert receipt["estimated_forward_distance_cm"] == pytest.approx(forward, abs=0.001)
+    assert receipt["estimated_lateral_distance_cm"] == pytest.approx(left, abs=0.001)
+    assert receipt["estimated_heading_change_deg"] == turn
+    assert receipt["accumulated_heading_error_deg"] == -9.25
+    assert len(rig.backend.posts) == 1

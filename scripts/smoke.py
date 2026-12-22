@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def simulator(port=None, *, max_motions=None, scene="bottle"):
+def simulator(port=None, *, max_motions=None, scene="bottle", record_timing=False):
     if port is None:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -31,6 +31,8 @@ def simulator(port=None, *, max_motions=None, scene="bottle"):
     descriptor = ROOT / "runs" / f"{port}.json"
     assert not descriptor.exists()
     command = [str(ROOT / "simulate"), "--port", str(port), "--scene", scene]
+    if record_timing:
+        command.append("--record-timing")
     if max_motions is not None:
         command += ["--max-motions", str(max_motions)]
     child = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
@@ -71,7 +73,7 @@ async def stdio(port):
             command=prefix[0], args=[*prefix[1:-1], "/usr/bin/nc", *relay], cwd=tmp, env=env
         )
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
-            assert (await client.initialize()).serverInfo.version == "0.3.0"
+            assert (await client.initialize()).serverInfo.version == "0.4.0"
             discovered = (await client.list_tools()).tools
             assert {t.name for t in discovered} == set(TOOLS)
             yield client
@@ -169,6 +171,11 @@ async def smoke():
             await move("move_arm", side="right", direction="up", frame="wrist", distance_cm=2)
             await move("jog_arm", joint="right_wrist_pitch", delta_deg=-5)
             await move("walk", direction="back", distance_cm=10)
+            walk = current["action"]
+            assert walk["estimated_forward_distance_cm"] < 0
+            assert walk["estimated_lateral_distance_cm"] is not None
+            assert walk["estimated_heading_change_deg"] is not None
+            assert walk["accumulated_heading_error_deg"] is not None
             await move("turn", direction="left", angle_deg=10)
             await move("neutral_pose", confirm_open_both=True)
             action = asyncio.create_task(

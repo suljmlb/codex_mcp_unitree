@@ -1,5 +1,43 @@
 # Verification
 
+## v0.4 captioned bottle transfers · 20 December 2026
+
+The optional action captions passed 114 project tests, 33 sensor and physics tests and a two-movement SDK recording check. The five live trials used separate ephemeral GPT-6.3 Astra sessions at high reasoning effort, fresh layouts, 660 seconds and 100 movement slots each. All five audits showed zero prior-episode reads and no experience tool. All 465 movement captions matched their request IDs. An independent comparison using visible video timestamps placed each caption onset within one frame of the recorded command boundary.
+
+| Layout | Initial bottle to mat distance | Loaded sidesteps | Moves | Tilt just before final opening | Outcome |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 11 | 24.4 cm | 0 | 89 | 12.96° | Passed |
+| 12 | 32.8 cm | 1 | 97 | 20.47° | Tipped on the counter during a temporary set-down |
+| 13 | 21.8 cm | 0 | 90 | 9.94° | Passed with 6.4 mm of overhang |
+| 14 | 33.2 cm | 3 | 95 | 20.06° | Tipped on the mat |
+| 15 | 32.9 cm | 2 | 94 | 5.61° | Placed upright after a second grasp, timed out before Done |
+
+All five agents lifted the bottle. Three met the physical placement checks at shutdown. Two also submitted the required Done claim. L12, L14 and L15 ran out of time with movement slots left. In the two tip-overs the agent described a flat base after a downward request produced very little travel. This signal alone cannot establish that the bottle is resting flat. The tilt values came from offline simulator measurements. The trial agents and System 0 had no access to these values. This small, unpaired sample cannot separate layout difficulty, time spent writing captions or the effect of memory.
+
+## v0.4 walking feedback and human annotations · 20 December 2026
+
+The suite passed 108 project tests, 32 sensor and physics tests and the SDK smoke test. New checks cover signed travel from the starting stance, angle wraparound, missing estimates, sidestep target resets, bounded position correction and quiet settling. Memory tests cover older walk receipts, blank and populated annotations, invalid files and export without inheritance. Each task receives the shared RGB alignment instructions.
+
+The controlled replay used the first 56 commands from the earlier Layout 7 attempt and then its eight loaded sidesteps. It shortened pauses and omitted the intervening hand motions. The two simulated pickups had matching initial position, heading, bottle height and finger contacts. Both controllers used the usual sensor packets. The following measurements came from a separate simulation log.
+
+| Controller | Net right turn | Net left travel | Net forward travel |
+| --- | ---: | ---: | ---: |
+| v0.3 | 57.3° | 72.9 cm | 4.5 cm |
+| v0.4 | 6.4° | 74.6 cm | −8.2 cm |
+
+The requests summed to 71 cm left. The last 15 cm request traveled 22.7 cm sideways in v0.4. Heading improved in this replay, but the larger backward drift and overshoot show why the agent must recheck the RGB views. This single simulated sequence does not establish transfer to hardware.
+
+### Matched bottle transfer trials
+
+Two independent GPT-6.3 Astra sessions used high reasoning effort, 100 movements and 660 seconds each. The layout geometry and initial poses matched the earlier runs. Each agent read all selected commands and historical images from its own layout's original attempt before the first live observation. Both human annotations were empty. The operator verified the image hashes and examined the saved simulator states separately after each trial ended.
+
+| Layout | Memory moves | Historical RGB images | v0.3 with same memory | v0.4 | Tilt before release in v0.4 | Final overhang |
+| --- | --- | ---: | --- | --- | ---: | ---: |
+| 6 | 88–96 | 39 | Pass, 99 moves | Pass, 98 moves | 16.47° | 12.81 mm |
+| 7 | 75–87 | 48 | Stopped holding bottle, 87 moves | Pass, 93 moves | 4.87° | 0.22 mm |
+
+Both v0.4 bottles stood upright after withdrawal and touched the mat. Neither base fit entirely inside the mat. Layout 6 had more pre-release tilt and overhang than its earlier pass at 12.18° and 1.38 mm. Layout 7 used one loaded sidestep in v0.4 and eight in v0.3. On move 59, the v0.4 receipt estimated a 4.19° right turn. The simulator recorded about 3.85° near completion and 6.29° by the next movement. The agents chose different actions, so these trials cannot isolate the controller's contribution.
+
 ## v0.3 cross-episode memory · 20 December 2026
 
 The suite passed 102 project tests, 30 sensor and physics tests and the local SDK smoke test. An additional SDK session read the selected excerpt through the isolated relay. Its 33 JPEGs matched the original public audit byte for byte. The first live reading still had all 100 movements available. Tests also cover missing evidence, malformed commands, task mismatches, stale IDs and exporting from an assisted session without including inherited observations.

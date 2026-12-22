@@ -230,7 +230,7 @@
   },
   {
     "name": "walk",
-    "description": "Walk 5–100 cm relative to starting heading, holding arm targets relative to torso. Check clearance first. Expect sway, slip and overshoot. Uses latest live ID once. Returns receipt and fresh views when available.",
+    "description": "Walk 5–100 cm with arm targets held relative to the torso. Nearby sidesteps share a heading target and correct prior drift. Check clearance first. Expect sway, slip and overshoot. Uses latest live ID once. Returns receipt and fresh views when available.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

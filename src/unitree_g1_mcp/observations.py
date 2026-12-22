@@ -87,6 +87,7 @@ class State(Reading):
     active: str | None
     result: Literal["ready", "running", "ok", "stopped", "error"]
     estimated_displacement_cm: float | None = None
+    heading_error_deg: float | None = Field(default=None, ge=-180, le=180)
     camera_ok: bool
     history_ok: bool
     recording: Recording
@@ -107,6 +108,9 @@ class State(Reading):
         cm = raw["result"].get("estimatedDisplacementCm")
         if type(cm) not in (int, float) or not math.isfinite(cm):
             cm = None
+        heading_error = raw["result"].get("headingErrorDeg")
+        if type(heading_error) not in (int, float) or not -180 <= heading_error <= 180:
+            heading_error = None
         return cls(
             sequence=raw["sequence"],
             remaining_motions=raw.get("remainingMotions"),
@@ -119,6 +123,7 @@ class State(Reading):
             active=raw["active"],
             result=raw["result"]["status"],
             estimated_displacement_cm=cm,
+            heading_error_deg=heading_error,
             camera_ok=raw["cameraError"] == "",
             history_ok=raw["historyError"] == "",
             recording=Recording(status=rec["status"], frames=rec["frames"]),

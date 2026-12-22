@@ -7,7 +7,7 @@ import json
 from mcp import types
 from mcp.server.lowlevel import Server
 
-from .contracts import ALL_READS, INSTRUCTIONS, WITH_EXPERIENCE, catalog
+from .contracts import ACTION_NOTE, ALL_READS, INSTRUCTIONS, MOTIONS, WITH_EXPERIENCE, catalog
 from .observations import Blocked
 from .session import Session, token
 
@@ -63,13 +63,22 @@ async def call(session: Session, name, arguments):
         try:
             if name not in session.tools:
                 raise KeyError()
+            # Only the audit gets the caption. The underlying motion schema,
+            # control payload, response and export all use the original arguments.
+            caption = {}
+            if session.action_notes and name in MOTIONS:
+                arguments = dict(arguments)
+                note = ACTION_NOTE.validate_python(arguments.pop("action_note"))
+                if not note.strip() or not note.isprintable():
+                    raise ValueError()
+                caption["action_note"] = note.strip()
             args = WITH_EXPERIENCE[name][0].model_validate(arguments)
         except (KeyError, ValueError, TypeError):
             # Do not save arbitrary rejected strings or echo validation exceptions.
             audit.write("rejected", **meta, tool=name if name in session.tools else None)
             raise Blocked("invalid_arguments") from None
         try:
-            audit.write("request", **meta, tool=name, arguments=args.model_dump())
+            audit.write("request", **meta, tool=name, arguments=args.model_dump(), **caption)
         except Blocked:
             if name != "stop":
                 raise
@@ -122,10 +131,12 @@ def build(session):
         if set(session.tools) <= ALL_READS
         else INSTRUCTIONS
     )
-    app = Server("unitree-g1-sim", version="0.3.0", instructions=instructions)
+    app = Server("unitree-g1-sim", version="0.4.0", instructions=instructions)
     tools = [
         tool
-        for tool in catalog(experience=session.experience is not None)
+        for tool in catalog(
+            experience=session.experience is not None, action_notes=session.action_notes
+        )
         if tool.name in session.tools
     ]
     try:

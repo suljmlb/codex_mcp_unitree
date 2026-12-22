@@ -6,9 +6,12 @@ from unittest.mock import Mock
 
 import pytest
 
+from unitree_g1_mcp.contracts import ACTION_NOTE_GUIDE
+
 
 @pytest.mark.parametrize("scene", ["bottle", "dial", "drawer", "navigation"])
-def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene):
+@pytest.mark.parametrize("notes", [False, True])
+def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene, notes):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     import trial
 
@@ -23,12 +26,21 @@ def test_trial_limits_and_recovery(monkeypatch, tmp_path, scene):
     monkeypatch.setattr(trial, "denied_checks", Mock())
     run = Mock(return_value=Mock(returncode=0, stdout=""))
     monkeypatch.setattr(trial.subprocess, "run", run)
-    trial.attempt(tmp_path, scene)
-    simulator.assert_called_once_with(max_motions=100, scene=scene)
+    trial.attempt(tmp_path, scene, action_notes=notes)
+    timing = {"record_timing": True} if notes else {}
+    simulator.assert_called_once_with(max_motions=100, scene=scene, **timing)
     run.assert_called_once()
     assert run.call_args.kwargs["timeout"] == 660
     prompt = run.call_args.args[0][-1]
     assert "100 simulated movement commands and 660 seconds" in prompt
     assert "recovery instructions" in prompt
     assert "inspect_experience" not in prompt
-    trial.channel.assert_called_once_with(8771, experience=None)
+    assert ("action_note" in prompt) == notes
+    assert (ACTION_NOTE_GUIDE in prompt) == notes
+    if notes:
+        assert "every visual claim" in prompt
+        for camera in ("HEAD (head camera)", "LEFT (left wrist)", "RIGHT (right wrist)"):
+            assert camera in prompt
+        assert "sensor reading" in prompt and "estimated hand travel" in prompt
+    caption = {"action_notes": True} if notes else {}
+    trial.channel.assert_called_once_with(8771, experience=None, **caption)

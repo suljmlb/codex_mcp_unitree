@@ -57,8 +57,10 @@ class Session:
         *,
         sensors_only=False,
         experience: Experience | None = None,
+        action_notes=False,
     ):
         self.experience = experience
+        self.action_notes = action_notes
         registry = WITH_EXPERIENCE if experience else TOOLS
         self.tools = [name for name in registry if not sensors_only or name in ALL_READS]
         self.backend = backend
@@ -274,6 +276,23 @@ class Session:
                 y_m=round(b.y_m - a.y_m, 5),
                 heading_deg=round(math.remainder(b.heading_deg - a.heading_deg, 360), 3),
             )
+            if name == "walk":
+                # Express travel in the robot's initial frame for this command.
+                h = math.radians(a.heading_deg)
+                dx, dy = b.x_m - a.x_m, b.y_m - a.y_m
+                receipt.update(
+                    requested_distance_cm=args.distance_cm,
+                    estimated_forward_distance_cm=round(
+                        100 * (dx * math.cos(h) + dy * math.sin(h)), 3
+                    ),
+                    estimated_lateral_distance_cm=round(
+                        100 * (dy * math.cos(h) - dx * math.sin(h)), 3
+                    ),
+                    estimated_heading_change_deg=receipt["estimated_change"]["heading_deg"],
+                    accumulated_heading_error_deg=(
+                        None if end.result == "stopped" else end.heading_error_deg
+                    ),
+                )
         if name == "grip":
             receipt["measured_gap_mm"] = getattr(end.sensors.gap_mm, args.side)
         if name == "move_arm":

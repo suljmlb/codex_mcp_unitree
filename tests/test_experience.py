@@ -10,7 +10,7 @@ from fake import SECRET, Fake
 from scripts.export_experience import export, extract, find_audit
 from unitree_g1_mcp.audit import Audit
 from unitree_g1_mcp.contracts import TOOLS, catalog
-from unitree_g1_mcp.experience import Experience
+from unitree_g1_mcp.experience import Action, Experience
 from unitree_g1_mcp.server import build, call
 from unitree_g1_mcp.session import Session
 
@@ -123,6 +123,31 @@ async def test_off_and_different_task(saved, tmp_path):
     await invoke(other, "inspect_experience", index=1, error="unknown_handle")
 
 
+async def test_nonadjacent_excerpts(saved, tmp_path):
+    root = tmp_path / "experiences"
+    export(tmp_path, EPISODE, 1, 1, "split", also=[(3, 3)])
+    memory = Experience.load(root, "split")
+    current = Session(Fake(), Audit(tmp_path / "split"), experience=memory)
+    build(current)
+    info = (await invoke(current, "get_task"))["experience"]
+    assert info["observations"] == 4 and "[1, 3]" in info["instructions"]
+    assert [(m["move"], m["before"], m["after"]) for m in info["moves"]] == [(1, 1, 2), (3, 3, 4)]
+    assert info["annotation"] == ""
+    _, events = find_audit(tmp_path, EPISODE)
+    for start, move in [(1, 1), (3, 3)]:
+        single = extract(events, move, move)
+        for i, frame in enumerate(single.frames, start):
+            view = await invoke(current, "inspect_experience", index=i)
+            assert view["index"] == i and "observation_id" not in view
+            assert view["image_time_s"] == frame.image_time_s
+            assert memory.clip.frames[i - 1] == frame
+    await invoke(current, "inspect_experience", index=5, error="unknown_handle")
+    for extra in [(1, 1), (2, 2), (3, 3)]:
+        with pytest.raises(ValueError):
+            export(tmp_path, EPISODE, 2, 2, "invalid", also=[extra])
+        assert not (root / "invalid").exists()
+
+
 async def test_incomplete_or_malformed_bundle(saved, tmp_path):
     root = tmp_path / "experiences"
     for name in ("..", "../test", "test/", "/test", ""):
@@ -186,7 +211,9 @@ async def test_trial_prompt_and_private_selection(monkeypatch, saved, tmp_path):
 
 
 async def test_reexport_never_inherits_an_earlier_clip(saved, tmp_path):
-    memory, _ = saved
+    root = tmp_path / "experiences"
+    (root / "test" / "annotation.txt").write_text("Check the alignment in move 3.")
+    memory = Experience.load(root, "test")
     audit = Audit(tmp_path / "runs/audit/new")
     current = Session(Fake(), audit, experience=memory)
     build(current)
@@ -208,7 +235,11 @@ async def test_reexport_never_inherits_an_earlier_clip(saved, tmp_path):
     clip = export(tmp_path, episode, 1, 4, "another")
     assert len(clip.frames) == 5
     assert [f.action.kind for f in clip.frames[1:]] == [name for name, _ in commands]
-    assert clip.frames[1].action.estimated_change.x_m == 0
+    walk = clip.frames[1].action
+    assert walk.estimated_change.x_m == 0
+    assert walk.requested_distance_cm == 5
+    assert walk.estimated_heading_change_deg == 0
+    assert Experience.load(root, "another").annotation == ""
     assert "experience" not in clip.model_dump_json()
 
 
@@ -229,3 +260,43 @@ async def test_only_selected_views_and_sensor_values_survive(saved, tmp_path):
     photo.symlink_to(original)
     with pytest.raises(ValueError):
         Experience.load(folder.parent, folder.name)
+
+
+def test_legacy_walk_receipts_keep_original_fields():
+    old = dict(
+        move=1,
+        kind="walk",
+        requested={"direction": "left", "distance_cm": 10.0},
+        execution="completed",
+        estimated_change=dict(x_m=0.01, y_m=0.1, heading_deg=-6.2),
+    )
+    assert Action.model_validate(old).model_dump(exclude_unset=True) == old
+    with pytest.raises(ValueError):
+        Action.model_validate({**old, "accumulated_heading_error_deg": 4.0})
+
+
+async def test_annotation_is_optional_and_separate_from_history(saved, tmp_path):
+    memory, _ = saved
+    root = tmp_path / "experiences"
+    note = root / "test" / "annotation.txt"
+    assert note.read_bytes() == b"" and memory.summary()["annotation"] == ""
+    note.unlink()
+    assert Experience.load(root, "test").annotation == ""  # Old bundles.
+    feedback = "Move 3 opened the hand while the object still looked tilted."
+    note.write_text(feedback + "\n")
+    annotated = Experience.load(root, "test")
+    assert annotated.clip == memory.clip
+    session = Session(Fake(), Audit(tmp_path / "annotated"), experience=annotated)
+    info = (await invoke(session, "get_task"))["experience"]
+    assert info["annotation"] == feedback
+    assert info["moves"] == memory.summary()["moves"]
+    view = await invoke(session, "inspect_experience", index=1)
+    assert feedback not in json.dumps(view)
+    assert not session.backend.posts
+    note.write_text("A" * 2001)
+    with pytest.raises(ValueError):
+        Experience.load(root, "test")
+    note.rename(tmp_path / "other.txt")
+    note.symlink_to(tmp_path / "other.txt")
+    with pytest.raises(ValueError):
+        Experience.load(root, "test")

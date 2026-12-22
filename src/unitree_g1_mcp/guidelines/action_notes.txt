@@ -1,0 +1,1 @@
+Name the camera beside every visual claim in a Codex Note. Use HEAD (head camera), LEFT (left wrist) or RIGHT (right wrist). Name all views used for the same claim. Attribute different observations separately. For a sensor reading, name the source and what it measures, such as estimated hand travel or estimated walking drift. Never invent a camera source for a number.

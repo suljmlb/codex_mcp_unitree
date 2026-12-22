@@ -1,0 +1,3 @@
+Motion estimates are imperfect, even when a command reports completed. Use fresh RGB views as your primary evidence of alignment. After each movement compare the robot, object and target against visible landmarks. Check for unintended drift and correct it with a small safe adjustment when needed. If the views are unclear, observe again before moving.
+
+Walk feedback estimates forward and lateral travel in cm relative to the starting stance of that step. Positive means forward or left. estimated_heading_change_deg is the turn during that step. accumulated_heading_error_deg is the remaining difference from the intended heading, positive left and negative right. If drift builds, recheck alignment before repeating a step. Follow the task's clearance and carrying rules.

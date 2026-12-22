@@ -1,4 +1,4 @@
-"""Read one operator-selected excerpt. No file names, saved handles or notes on the wire."""
+"""Read selected excerpts from one episode with optional human feedback."""
 
 import hashlib
 import io
@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from PIL import Image
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, TypeAdapter, field_validator, model_validator
 
 from .contracts import CAMERAS, JOINTS, TOOLS
 from .observations import Blocked, Odometry, Reading, Sensors
@@ -21,6 +21,13 @@ GUIDANCE = (
     "episode. Always verify the current environment before acting."
 )
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+WALK_FEEDBACK = {
+    "requested_distance_cm",
+    "estimated_forward_distance_cm",
+    "estimated_lateral_distance_cm",
+    "estimated_heading_change_deg",
+    "accumulated_heading_error_deg",
+}
 
 
 class Action(Reading):
@@ -32,6 +39,10 @@ class Action(Reading):
     estimated_displacement_cm: float | None = None
     measured_gap_mm: float | None = Field(default=None, ge=0, le=110)
     estimated_change: Odometry | None = None
+    estimated_forward_distance_cm: float | None = None
+    estimated_lateral_distance_cm: float | None = None
+    estimated_heading_change_deg: float | None = Field(default=None, ge=-180, le=180)
+    accumulated_heading_error_deg: float | None = Field(default=None, ge=-180, le=180)
 
     @model_validator(mode="after")
     def check_command(self):
@@ -45,9 +56,18 @@ class Action(Reading):
             "walk": {"estimated_change"},
             "turn": {"estimated_change"},
         }
-        if self.model_fields_set - {"move", "kind", "requested", "execution"} != extras.get(
-            self.kind, set()
-        ):
+        fields = self.model_fields_set - {"move", "kind", "requested", "execution"}
+        expected = extras.get(self.kind, set())
+        # v0.3 walk receipts contained only estimated_change.
+        if self.kind == "walk" and fields & WALK_FEEDBACK:
+            expected = expected | WALK_FEEDBACK
+            if (
+                self.estimated_change is None
+                or self.estimated_heading_change_deg != self.estimated_change.heading_deg
+                or self.requested_distance_cm != self.requested["distance_cm"]
+            ):
+                raise ValueError("Mismatched walk receipt")
+        if fields != expected:
             raise ValueError("Unexpected receipt fields")
         if self.kind == "move_arm" and self.requested_distance_cm != args.distance_cm:
             raise ValueError("Mismatched request")
@@ -87,6 +107,32 @@ class Clip(Reading):
         return frames
 
 
+class Selection(Reading):
+    """Keep each nonadjacent range intact, including its own opening observation."""
+
+    version: Literal[2]
+    clips: list[Clip] = Field(min_length=2)
+
+    @property
+    def scene(self):
+        return self.clips[0].scene
+
+    @property
+    def frames(self):
+        return [frame for clip in self.clips for frame in clip.frames]
+
+    @model_validator(mode="after")
+    def check_ranges(self):
+        for left, right in zip(self.clips, self.clips[1:], strict=False):
+            start = next(f.action.move for f in right.frames if f.action)
+            if left.scene != right.scene or start <= left.frames[-1].action.move + 1:
+                raise ValueError("Expected separate, ordered ranges of the same task")
+        return self
+
+
+Manifest = Annotated[Clip | Selection, Field(discriminator="version")]
+
+
 def directory(root: Path, name: str):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", name):
         raise ValueError("Invalid experience name")
@@ -123,8 +169,9 @@ def read_photos(folder: Path, frame: Frame):
 
 @dataclass(frozen=True)
 class Experience:
-    clip: Clip
+    clip: Clip | Selection
     photos: list[dict[str, bytes]]
+    annotation: str = ""
 
     @classmethod
     def load(cls, root: Path, name: str):
@@ -132,14 +179,44 @@ class Experience:
         manifest = folder / "experience.json"
         if manifest.is_symlink():
             raise ValueError("Unexpected link")
-        clip = Clip.model_validate_json(manifest.read_bytes())
-        return cls(clip, [read_photos(folder, frame) for frame in clip.frames])
+        clip = TypeAdapter(Manifest).validate_json(manifest.read_bytes())
+        note = folder / "annotation.txt"
+        if note.is_symlink() or (note.exists() and not note.is_file()):
+            raise ValueError("Invalid annotation file")
+        annotation = note.read_text(encoding="utf-8").strip() if note.exists() else ""
+        if len(annotation) > 2000 or any(
+            not ch.isprintable() and ch not in "\n\t" for ch in annotation
+        ):
+            raise ValueError("Expected at most 2000 characters of plain human feedback")
+        return cls(clip, [read_photos(folder, frame) for frame in clip.frames], annotation)
 
     def summary(self):
+        instructions = (
+            "Call inspect_experience for each index from 1 through observations in order. "
+        )
+        if isinstance(self.clip, Selection):
+            starts = []
+            index = 1
+            for clip in self.clip.clips:
+                starts.append(index)
+                index += len(clip.frames)
+            instructions += (
+                f"Separate excerpts start at observation indices {starts}. "
+                "Intervening moves are omitted. Times restart at zero for each excerpt."
+            )
+        else:
+            instructions += "Times are seconds from the first historical view."
         return dict(
-            guidance=GUIDANCE,
+            guidance=GUIDANCE
+            + (
+                " The human annotation comments on this past excerpt only. Check it against "
+                "the views and follow the current task and safety instructions."
+                if self.annotation
+                else ""
+            ),
+            annotation=self.annotation,
             observations=len(self.clip.frames),
-            instructions="Call inspect_experience for each index from 1 through observations in order. Times are seconds from the first historical view.",
+            instructions=instructions,
             moves=[
                 dict(before=i - 1, after=i, **f.action.model_dump(exclude_unset=True))
                 for i, f in enumerate(self.clip.frames, 1)

@@ -18,8 +18,8 @@ from scipy.spatial.transform import Rotation
 # gyro[3], accelerometer[3], two gripper motor positions and velocities.
 INPUT = struct.Struct("<4Bd68f")
 # status, walking, 15 lower torques, 14 arm targets, 14 arm feedforward
-# torques, two gripper efforts, x/y/yaw/height and IMU attitude
-OUTPUT = struct.Struct("<BB53f")
+# torques, two gripper efforts, x/y/yaw/height, IMU attitude and heading error
+OUTPUT = struct.Struct("<BB54f")
 IDLE, ACTIVE, REJECTED, FALL = range(4)
 NONE, ARM, JOG, GRIP, TRAVEL, NEUTRAL, STOP, ZERO = range(8)
 SIDES = ("left", "right")
@@ -46,6 +46,8 @@ KD = np.array([2, 2, 2, 4, 2, 2] * 2 + [5] * 3 + [5, 5, 3, 3, 0.8, 0.8, 0.8] * 2
 DT = 0.002
 DECIMATION = 10
 PERIOD = DT * DECIMATION
+SIDE_MEMORY_TICKS = int(60 / DT)
+SIDE_MAX_CORRECTION = 0.05  # metres
 GRIP_OFFSET = np.array([0.155, 0.0, 0.0])
 OPEN = 0.0245
 CLOSED = -0.020
@@ -215,8 +217,39 @@ class Controller:
         self.ticks = 0
         self.home = np.zeros(3)
         self.status = IDLE
+        self.side_until = -1
+        self.heading_target = None
+
+    def plan_travel(self, axis, value):
+        self.xy = self.fk.xy.copy()
+        self.yaw = self.fk.yaw
+        self.lateral = axis in (2, 3)
+        self.angle = math.radians(value) * AXES[axis, 2]
+        self.shift = Rotation.from_euler("z", self.yaw).apply(AXES[axis])[:2] * (value * 0.01)
+        if self.lateral:
+            # Keep one inertial reference across a series of sidesteps, even if
+            # the agent checks the cameras or moves an arm between steps.
+            if self.ticks > self.side_until:
+                self.side_yaw = self.yaw
+                self.side_endpoint = self.xy.copy()
+            self.side_until = self.ticks + SIDE_MEMORY_TICKS
+            self.yaw = self.side_yaw
+            direction = Rotation.from_euler("z", self.yaw).apply(AXES[axis])[:2]
+            self.side_endpoint += direction * (value * 0.01)
+            # Bound accumulated position corrections so a short request cannot
+            # be cancelled or reversed by a previous shortfall.
+            miss = self.side_endpoint - self.xy - self.shift
+            limit = min(SIDE_MAX_CORRECTION, value * 0.005)
+            self.shift += miss * min(1.0, limit / max(1e-8, np.linalg.norm(miss)))
+        else:
+            self.side_until = -1
+        self.heading_target = self.yaw + self.angle
+        self.seconds = (abs(self.angle) / 0.46 if axis >= 4 else value / 16) + 0.25
 
     def begin(self, kind, index, axis, frame, value, q):
+        if kind in (STOP, ZERO):
+            self.side_until = -1
+            self.heading_target = None
         if kind == ZERO:
             self.home = np.r_[self.fk.xy, self.fk.yaw]
             return
@@ -249,11 +282,7 @@ class Controller:
         elif kind == GRIP and index < 2 and value in (0, 1):
             self.seconds = 0.4
         elif kind == TRAVEL and axis < 6 and 5 <= value <= (100 if axis < 4 else 180):
-            self.xy = self.fk.xy.copy()
-            self.yaw = self.fk.yaw
-            self.shift = Rotation.from_euler("z", self.yaw).apply(AXES[axis])[:2] * (value * 0.01)
-            self.angle = math.radians(value) * AXES[axis, 2]
-            self.seconds = (abs(self.angle) / 0.46 if axis >= 4 else value / 16) + 0.25
+            self.plan_travel(axis, value)
         elif kind == NEUTRAL:
             self.seconds = max(1.4, np.max(np.abs(self.start[15:] - READY)))
         else:
@@ -299,12 +328,15 @@ class Controller:
         elif k == TRAVEL:
             error = self.xy + u * self.shift - self.fk.xy
             yaw = math.remainder(self.yaw + u * self.angle - self.fk.yaw, math.tau)
-            if self.elapsed < self.seconds + 0.85:
-                if np.linalg.norm(error) >= 0.025:
-                    c, s = math.cos(self.fk.yaw), math.sin(self.fk.yaw)
-                    cmd[:2] = np.array([[c, s], [-s, c]]) @ np.clip(3 * error, -0.4, 0.4)
-                if abs(yaw) >= 0.035:
-                    cmd[2] = np.clip(1.8 * yaw, -0.6, 0.6)
+            # Continue feedback further into the settling phase of a sidestep.
+            # Leave time for quiet balance before returning the final estimate.
+            active = self.elapsed < self.seconds + 0.85
+            if active and np.linalg.norm(error) >= 0.025:
+                c, s = math.cos(self.fk.yaw), math.sin(self.fk.yaw)
+                cmd[:2] = np.array([[c, s], [-s, c]]) @ np.clip(3 * error, -0.4, 0.4)
+            settling = self.lateral and self.elapsed < self.seconds + 1.25
+            if (active and abs(yaw) >= 0.035) or (settling and abs(yaw) >= math.radians(3)):
+                cmd[2] = np.clip(1.8 * yaw, -0.6, 0.6)
             settle = 1.7
         self.progress += PERIOD * scale
         if self.progress >= self.seconds + settle:
@@ -338,6 +370,11 @@ class Controller:
         c, s = math.cos(self.home[2]), math.sin(self.home[2])
         xy = np.array([[c, s], [-s, c]]) @ (fk.xy - self.home[:2])
         heading = math.remainder(fk.yaw - self.home[2], math.tau)
+        heading_error = (
+            0.0
+            if self.heading_target is None
+            else math.remainder(fk.yaw - self.heading_target, math.tau)
+        )
         state = FALL if fk.rotation[2, 2] < 0.35 or fk.height < 0.35 else self.status
         return OUTPUT.pack(
             state,
@@ -350,6 +387,7 @@ class Controller:
             heading,
             fk.height,
             *fk.quat,
+            heading_error,
         )
 
 
