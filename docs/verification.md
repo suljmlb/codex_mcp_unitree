@@ -1,5 +1,9 @@
 # Verification
 
+## v0.4 checkpoint · 22 December 2026
+
+The implementation at `5a512d2` passed 116 project tests, 33 sensor and physics tests, the local SDK smoke test, Ruff checks and the generated reference comparison. See the [current handoff](unitree-g1-mcp-handoff-2026-12-22.md#trial-archive) for the 20 blind transfers under the previous return rule, the two same-layout carrying retries and the distinction between an accepted claim, physical checks and full placement. The sections below record earlier verification at the revisions then in use.
+
 ## v0.4 captioned bottle transfers · 20 December 2026
 
 The optional action captions passed 114 project tests, 33 sensor and physics tests and a two-movement SDK recording check. The five live trials used separate ephemeral GPT-6.3 Astra sessions at high reasoning effort, fresh layouts, 660 seconds and 100 movement slots each. All five audits showed zero prior-episode reads and no experience tool. All 465 movement captions matched their request IDs. An independent comparison using visible video timestamps placed each caption onset within one frame of the recorded command boundary.

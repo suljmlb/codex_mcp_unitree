@@ -1,5 +1,7 @@
 # Unitree G1 MCP · Handoff summary
 
+**Historical v0.2 summary.** For the current project, read the [v0.4 developer handoff](unitree-g1-mcp-handoff-2026-12-22.md).
+
 19 December 2026 · Simulation v0.2.0 · Original tested revision `ccaba1f` on `main`
 
 The project lives at `/Users/sul_jmlb/Desktop/codex_mcp_unitree` on this Mac.

@@ -8,7 +8,7 @@ For example, a closing gripper can stop short. Codex sees the gap estimate and t
 
 [Operating guide](docs/agent.md) · [13 default tools and one optional read](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
-The [handoff summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) describe the v0.2 baseline. Keep both outside the acting session. v0.3 added [opt-in cross-episode memory](#opt-in-cross-episode-memory). v0.4 adds sidestep tracking, signed walk feedback, a shared RGB alignment guide and optional human comments on a selected excerpt.
+**New project agents should start with the [v0.4 developer handoff](docs/unitree-g1-mcp-handoff-2026-12-22.md).** It covers implementation, design decisions, blind trials, selected experience and the latest countertop carrying results. Keep it outside the acting session. The [earlier summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) document the historical v0.2 baseline.
 
 ## Run on this Mac
 

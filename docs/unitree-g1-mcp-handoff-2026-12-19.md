@@ -1,5 +1,7 @@
 # Unitree G1 MCP · Engineering handoff
 
+**Historical v0.2 reference.** The [v0.4 developer handoff](unitree-g1-mcp-handoff-2026-12-22.md) supersedes this document for new work.
+
 19 December 2026 · Simulation v0.2.0 · Original trial code and guidance at `ccaba1f0e93e14af17081d6cb783bc24a0d3f453` on `main`
 
 **Audience — developers and operators.** Keep this document, the checkout, the observer window and the run archive outside the acting Codex session. They contain evaluation criteria and results. The acting session gets its instructions through the MCP.
