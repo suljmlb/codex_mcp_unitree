@@ -1,0 +1,51 @@
+<!doctype html><html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="../mark.svg">
+<title>Experiment monitor · G1 Motion Lab</title>
+<link rel="stylesheet" href="../style.css">
+<script type="module" src="../live.js"></script>
+</head>
+<body>
+<header id="mast"></header>
+<main>
+<div class="heading monitor-heading"><div><div class="kicker" id="which">Experiment monitor</div><h1 id="name">Connecting…</h1></div>
+<div class="tags"><span id="source"></span><span id="state"></span></div></div>
+<div class="notice" id="message" role="status">Looking for trial data…</div>
+<div class="paper progress-pane">
+<div class="split"><strong id="phase">Waiting for samples</strong><span id="clock"></span></div>
+<progress id="progress" max="1" value="0"></progress>
+<div id="steps"></div>
+</div>
+<div class="metrics" id="metrics"></div>
+<div class="charts">
+<section class="paper chart"><div class="split"><h2 id="plotTitle">Tracking</h2><span class="legend"><i></i><span id="observation">Measured</span><i></i>Target</span></div>
+<svg id="trace" role="img" aria-label="Angular tracking over time" viewBox="0 0 630 212"></svg>
+<div class="split"><h2>Body tilt</h2><span class="muted" id="peak"></span></div>
+<svg id="tilt" role="img" aria-label="Body tilt in degrees over time" viewBox="0 0 630 118"></svg>
+</section>
+<section class="paper camera">
+<div class="split"><h2 id="cameraLabel">Head RGB</h2><span class="muted" id="frameTime"></span></div>
+<div id="viewport"><img id="frame" alt="Latest head camera frame" hidden><div id="preview">Waiting for head preview</div></div>
+<dl id="quality"></dl>
+</section>
+</div>
+<section id="final" class="paper" hidden><h2>Trial summary</h2><div class="results" id="summary"></div><p id="tape"></p>
+<form id="tapeForm" hidden>
+<h2>Floor measurements</h2>
+<p class="muted" id="tapeHint"></p>
+<div id="marks">
+<label>Left X<input type="number" name="xl" required min="-10000" max="10000" step="any" placeholder="cm"></label>
+<label>Left Y<input type="number" name="yl" required min="-10000" max="10000" step="any" placeholder="cm"></label>
+<label>Right X<input type="number" name="xr" required min="-10000" max="10000" step="any" placeholder="cm"></label>
+<label>Right Y<input type="number" name="yr" required min="-10000" max="10000" step="any" placeholder="cm"></label>
+<label id="gatesLabel" hidden>Gates in order<input type="number" name="gates" min="0" max="3" step="1" placeholder="0 to 3"></label>
+</div>
+<label class="assisted"><input type="checkbox" name="intervention">Assistance or correction during the trial</label>
+<div class="form-end"><p id="tapePreview" class="muted">Review values before saving. Each run accepts one score.</p><button class="primary" id="saveTape">Save measurements</button></div>
+<div id="tapeError" role="alert" class="error" hidden></div>
+</form></section>
+<div class="paper log"><h2>Run record</h2><p class="notes" id="description"></p><code id="folder"></code></div>
+</main>
+</body></html>

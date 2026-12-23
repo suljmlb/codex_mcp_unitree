@@ -8,6 +8,38 @@ The local branch `codex/g1-tuesday-benchmarks` has its own root commit. Copy the
 
 **Status** — Offline tests and an in-process MuJoCo rehearsal completed. The ROS 2 client, live head feed, installed joint mapping, command-loss response and physical robot are unverified. No physical movement was requested. The rehearsal showed substantial circle drift. Test the short segments before deciding whether to attempt a full loop.
 
+## Start the website on Linux
+
+Extract the ZIP into its own writable local folder on the **lab workstation**. Open a terminal in the extracted folder and run one command.
+
+```sh
+python3 lab.py
+```
+
+Leave this terminal open. The setup page opens in your default browser. The console and the synthetic demo use Python 3.9+ and a modern browser. They work offline with the standard library. All graphics and scripts are bundled. The setup site needs no Node, pip, ROS, cloud account, administrator access or robot connection.
+
+1. Select any of the seven benchmarks. Start with **Demo** for a complete practice run. Add an experiment name and description. Switching between tests retains each draft for the current page session.
+2. Click **Generate command** and **Copy**. Open a second terminal on the same computer and paste the generated command. Its absolute path is calculated on the workstation. The text and camera topic stay in a saved setup file. Each launch creates a separate attempt. A changed selection invalidates the displayed command. An earlier copied command still refers to its original setup, so check its mode and case each time.
+3. The second terminal opens a new **Monitor** view. The page shows trial phase, time, target and measured excursions or signed yaw, tilt, sample gaps and requested velocities. The real and simulator modes show recorded head frames as they arrive. Demo shows a reference illustration and synthetic data.
+4. After a completed attempt, add your tape readings in the monitor when it is safe to measure. For full circles include the observed ordered gates. The first saved measurement is final. Reopen a finished trial or choose **Reuse setup** from **Run history** to repeat it. Up to 50 recent console attempts are listed. Files remain in `runs/`.
+
+[Setup screenshot](docs/setup.png) · [Live demo screenshot](docs/monitor.png) · [Printable field sheet](output/pdf/g1-field-kit.pdf)
+
+| Mode | What the second terminal needs |
+|---|---|
+| Demo | Ordinary Python. Synthetic 50 Hz samples, no ROS imports or robot access. |
+| ROS simulator | Sourced controller environment, isolated simulation, active WBC and a raw head feed. |
+| Real G1 | Commissioned hardware, the same host and Python environment as the running WBC, verified head topic, independent stop and site approval. Complete the checks below first. |
+
+**Control stays in the second terminal.** The website only saves plans and measurements and reads logs. For ROS runs use the approved controller environment in terminal two, where `python3 field.py doctor` must pass from the kit folder. For motion trials inspect the head preview, then return focus to terminal two to confirm the exact trial after preflight. Standing is observational. Keep that terminal accessible. Closing a browser tab or stopping the website does not stop a trial. Use the independent physical stop as needed. Enter in the trial terminal interrupts a running ROS trial. Ctrl-C interrupts the trial process, including Demo.
+
+**Local access and recovery**
+
+- The server binds to 127.0.0.1 on port 8765. The session-specific links appear in the terminals. Keep them private. Use `python3 lab.py --port 0` to choose an available port if needed. Linux uses the desktop opener when available. Use the printed links if your browser does not open, or select `--no-browser` for manual access. Use the same desktop and user for both terminals.
+- The console reads flushed samples in a separate process. The view refreshes roughly four times per second. It is unsuitable as a safety indicator. A stale or disconnected banner means values may be old. Check the terminal and physical robot directly. If the site closes, restart it and use the new link and **Run history**. The monitor can reconnect to an active recording there.
+- One console trial at a time is allowed per extracted kit. This lock cannot see other installations or separate robot tools. Keep only one operator and command source. The existing terminal workflow below remains available independently.
+- Store the kit on a writable local Linux filesystem such as ext4 with file locking and hard links. Keep `runs/` private. It contains camera images, notes and saved plans under `runs/.lab/plans/`. Generate new commands after relocating the folder. The ZIP contains no saved sessions or personal runs.
+
 ## Seven single-attempt tests
 
 | Order | Case | Fixed reference | Total | Main result |
@@ -77,7 +109,7 @@ Use the [course diagram and trial log](output/pdf/g1-field-kit.pdf). Mark the st
 
 Observe the robot from outside the operating area. Count the consecutive strips reached by the estimated stance midpoint, beginning at A. Stop counting at the first miss. If the crossing was uncertain, mark it unknown and leave the trial unscored. Only measure up close when the site has made it safe. Use the premarked grid or preserved foot marks if the unit must be moved. Record each final foot's x and y relative to S in cm. Use the same landmarks and report the tape reading precision.
 
-The runner prints a trial folder. For example, after replacing the sample path with the actual folder, attach its measured endpoint once.
+The monitor accepts the four signed foot coordinates. For terminal scoring, replace the sample path with the trial folder printed by the runner. Save once using either method.
 
 ```sh
 python3 field.py score runs/TRIAL_FOLDER --feet 6 18 6 -2 --gates 3

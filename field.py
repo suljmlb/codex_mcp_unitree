@@ -270,10 +270,11 @@ def collect(
     return tracking(c, [{k: r[k] for k in ("t", "yaw", "tilt", "angle")} for r in rows])
 
 
-def live(args):
+def live(args, trial=None):
     c = CASES[args.case]
-    folder, meta = folder_for(args.root, c, args.mode)
-    meta["operation"] = args.command
+    folder, meta = trial if trial is not None else folder_for(args.root, c, args.mode)
+    meta.update(operation=args.command, stage="preflight")
+    save(folder / "trial.json", meta)
     driver = None
     try:
         driver = Gear(args.mode, args.head)
@@ -299,6 +300,8 @@ def live(args):
             print(
                 "unloaded hands, independent stop tested, spotter ready and no other command source."
             )
+            meta["stage"] = "confirm"
+            save(folder / "trial.json", meta)
             phrase = f"{args.mode} {c.name} ready"
             require(
                 input("Type '" + phrase + "' to start > ").strip() == phrase,
@@ -310,6 +313,7 @@ def live(args):
         print(
             "Enter or Ctrl-C interrupts the trial. Use the independent physical stop if needed."
         )
+        meta["stage"] = "running"
         save(folder / "trial.json", meta)
         meta["stats"] = collect(driver, c, folder, baseline)
         meta["status"] = "complete"

@@ -2,6 +2,8 @@
 
 import csv
 import json
+import os
+import tempfile
 from math import atan2, degrees, hypot, isfinite, remainder, sqrt
 from statistics import mean, median
 
@@ -147,7 +149,7 @@ def tape_score(
     )
 
 
-def score(folder, args):
+def record_score(folder, args):
     meta = json.loads((folder / "trial.json").read_text())
     if meta["status"] != "complete":
         raise ValueError(
@@ -165,10 +167,19 @@ def score(folder, args):
     result = measure(case, args, stats)
     data = dict(case=case.name, source=meta["source"], stats=stats, tape=result)
     path = folder / "score.json"
-    if path.exists():
-        raise ValueError("Already scored. Preserve the existing record.")
-    save(path, data)
-    print(json.dumps(data, indent=2))
+    # Publish a complete file once, including when two tabs submit at the same time.
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder) as tmp:
+        json.dump(data, tmp, indent=2, allow_nan=False)
+        tmp.flush()
+        try:
+            os.link(tmp.name, path)
+        except FileExistsError as e:
+            raise ValueError("Already scored. Preserve the existing record.") from e
+    return data
+
+
+def score(folder, args):
+    print(json.dumps(record_score(folder, args), indent=2))
 
 
 def ledger(root):

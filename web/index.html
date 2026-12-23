@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="mark.svg">
+<title>Experiment setup · G1 Motion Lab</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="lab.js"></script>
+</head>
+<body>
+<header id="mast"></header>
+<main>
+<section id="setup">
+<div class="heading"><h1>Experiment setup</h1><div class="hardware">Unitree G1 <i></i> Dex3 hands <i></i> Head RGB</div></div>
+<div class="workspace">
+<aside class="paper" id="library">
+<div class="section-title"><h2>Benchmarks</h2><span class="count">7</span></div>
+<nav id="cases" aria-label="Select benchmark"></nav>
+</aside>
+<div class="right">
+<section id="hero" class="hero"></section>
+<form id="form" class="paper">
+<div class="label" id="modeLabel">Run environment</div>
+<div class="modes" id="modes" role="group" aria-labelledby="modeLabel">
+<button type="button" data-mode="demo" aria-pressed="true">Demo</button>
+<button type="button" data-mode="sim" aria-pressed="false">ROS simulator</button>
+<button type="button" data-mode="real" aria-pressed="false">Real G1</button>
+</div>
+<div id="modeHint" class="hint"></div>
+<div id="headField" hidden><label for="head">Head RGB topic</label><input id="head" type="text" maxlength="180" spellcheck="false" required></div>
+<label for="name">Experiment name</label>
+<input type="text" id="name" autocomplete="off" placeholder="Use benchmark name" maxlength="80">
+<div class="split"><label for="description">Description <span class="optional">Optional</span></label><span class="count" id="limit">0 / 1200</span></div>
+<textarea id="description" rows="2" maxlength="1200" placeholder="Describe the floor, what changed or what you want to measure."></textarea>
+<div class="form-end"><span class="muted">One attempt per command</span><button id="generate" class="primary">Generate command</button></div>
+<div id="formError" class="error" role="alert" hidden></div>
+<section id="command" hidden aria-live="polite">
+<div class="split"><strong>Launch command</strong><span id="cmdMode" class="badge"></span></div>
+<div class="terminal"><code id="cmdText"></code><button type="button" id="copy">Copy</button></div>
+<p id="cmdHint"></p>
+</section>
+</form>
+</div>
+</div>
+</section>
+<section id="history" hidden>
+<div class="heading"><h1>Run history</h1><span class="muted">Last 50 console trials · Local time</span></div>
+<div id="records" class="paper"></div>
+</section>
+<div id="problem" class="error" role="alert" hidden></div>
+</main>
+</body></html>
