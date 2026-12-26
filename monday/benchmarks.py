@@ -72,6 +72,7 @@ def _write_ledger(root, display):
         rows.append(
             dict(
                 id=path.parent.name,
+                mcp_request=result.get("mcp_request", ""),
                 **{k: result.get(k, "") for k in ("task", "source", "method", "status", "summary")},
             )
         )
@@ -143,18 +144,43 @@ def transfer_score(lift, on_mat, clear, drop, helped):
     )
 
 
+def mcp_record(root):
+    candidates = []
+    for path in sorted((root.parent / "tasks").glob("*-real-pick/trial.json"), reverse=True):
+        trial = json.loads(path.read_text())
+        decision = trial.get("decision", {})
+        if decision.get("transport") != "mcp":
+            continue
+        candidates.append((path.parent.name, decision["id"], trial["status"]))
+        print(len(candidates), *candidates[-1])
+    check(candidates, "No MCP task records here. Check the working copy or choose Other.")
+    index = int(
+        ask("Select the observed task by request ID", [str(i + 1) for i in range(len(candidates))])
+    )
+    return candidates[index - 1]
+
+
 def operator_card(root, walk):
     print("Score an existing lab trial. This record sends no commands and needs no connection.")
     print("Choose what drove the robot for this attempt.")
-    method = {"1": "Unitree controls", "2": "Lab WBC", "3": "Other or unknown", "4": "Practice"}[
-        ask("1 Unitree   2 Lab WBC   3 Other   4 Practice", ("1", "2", "3", "4"))
-    ]
+    methods = {"1": "Unitree controls", "2": "Lab WBC", "3": "Other or unknown", "4": "Practice"}
+    if not walk:
+        methods["5"] = "Codex MCP + WBC"
+    key = ask("   ".join(k + " " + v for k, v in methods.items()), tuple(methods))
+    method = methods[key]
+    record = mcp_record(root) if key == "5" else None
     with Attempt(
         root,
         "Walk 50 cm" if walk else "Pick and place",
         "practice" if method == "Practice" else "operator report",
         method,
     ) as card:
+        if record:
+            task, req, status = record
+            card.result.update(task_folder=task, mcp_request=req, command_status=status)
+            if status != "command completed":
+                card.finish("Command incomplete · unsuccessful", success=False)
+                return
         if not yes("Was the attempt completed for scoring"):
             card.finish("Stopped before completion · unsuccessful", success=False)
             return

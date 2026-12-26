@@ -204,6 +204,95 @@ class Motion(unittest.TestCase):
                     one("pick")
                 self.assertEqual(s.options(), [])
 
+    def test_mcp_to_guarded_receiver(self):
+        import asyncio
+        import json
+        import socket
+        from concurrent.futures import ThreadPoolExecutor
+
+        import mcp_link
+
+        # Bench has no SDK or ROS. Use the physical protocol for both virtual ends.
+        d = self.d
+        d.mode = d.receiver.mode = "real"
+        d.cv2, d.np, d.info = cv2, np, {}
+        d.arm = d.disarm = lambda: None
+        d.picture = scene(False)
+        stream = tasks.stream
+
+        def run(*args, **kwargs):
+            return stream(*args, **kwargs, clock=d.clock, sleep=d.sleep)
+
+        def still(*args, **kwargs):
+            data, state, guard = d.snapshot_task()
+            return data, guard, state["action"][15:]
+
+        def key(phase):
+            if phase == "support":
+                return "release"
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            root = Path(tmp)
+            camera = vision.Feed("ssh", root)
+            d.session, d.bridge = camera.session, root
+            s = tasks.Session(d, root)
+            s.proof = d.receiver.proof
+            self.assertNotIn("mcp", s.options())
+            s.profile = demo_profile(d)
+            self.assertNotIn("mcp", s.options())
+            s.empty = d.execute("dry", transfer.Transfer(d, s.profile, [0.0] * 28))
+            self.assertIn("mcp", s.options())
+
+            def update():
+                d.picture[:10, :10] = 24 * (1 + camera.count)
+                camera.accept(time.time_ns(), cv2.imencode(".jpg", d.picture)[1].tobytes())
+
+            def trial(pool, answer, hold=False):
+                update()
+                operator = pool.submit(mcp_link.receive, s)
+                for _ in range(300):
+                    if operator.done():
+                        operator.result()
+                    if (root / mcp_link.OFFER).exists():
+                        break
+                    time.sleep(0.01)
+                ticket = mcp_link.offer(root, d.session)["ticket"]
+                update()
+                conn = mcp_link.Link(root, d.session, "ssh", ticket)
+                req = secrets.token_hex(16)
+                with patch("builtins.input", return_value=answer):
+                    response = asyncio.run(conn.request(req, *conn.frame(), "synthetic", hold))
+                    operator.result(timeout=3)
+                self.assertFalse((root / mcp_link.OFFER).exists())
+                return req, response
+
+            reader, writer = socket.socketpair()
+            with (
+                reader,
+                writer,
+                reader.makefile("r") as console,
+                patch("sys.stdin", console),
+                patch("tasks.idle", side_effect=still),
+                patch("tasks.stream", side_effect=run),
+                patch("tasks.control_input", side_effect=key),
+                ThreadPoolExecutor(max_workers=1) as pool,
+            ):
+                try:
+                    self.assertEqual(trial(pool, "", True)[1], "held")
+                    self.assertEqual(trial(pool, "cancel")[1], "cancelled")
+                    self.assertEqual(d.receiver.kind, "dry")
+                    request, status = trial(pool, "real pick ready")
+                    self.assertEqual(status, "completed")
+                    self.assertEqual(d.receiver.kind, "pick")
+                    self.assertIn(request, s.used)
+                    self.assertFalse((root / "task.json").exists())
+                    report = json.loads(sorted(root.glob("*/trial.json"))[-1].read_text())
+                    self.assertEqual(report["decision"]["id"], request)
+                    self.assertEqual(report["decision"]["transport"], "mcp")
+                    self.assertEqual(report["status"], "command completed")
+                finally:
+                    writer.sendall(b"\n")
+
     def test_sensor_loss(self):
         def stop(phase):
             if len(self.d.log) > 52:

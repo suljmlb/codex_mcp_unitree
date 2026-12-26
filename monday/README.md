@@ -10,6 +10,8 @@ Keep the drive connected for local setup. The USB shortcut creates a private wor
 
 For **Codex walking and left-hand pick-and-place**, read [the two-trial guide](TASKS.md) before the lab. Choose **a → 3** for a disconnected rehearsal and **a → 5** or **a → 6** for local scene checks. Physical trials require an operator and the reviewed controller that the launcher prepares. [Print the green A4 sheet](G1-Green-A4.pdf).
 
+**Live Codex through MCP** is under **m**. Start with **m → 1** for the synthetic connection check. After **L → 2** and opening a camera, **m → 2 → c** sends one approved photo for inspection only. For the actual red can trial, follow [the operator procedure](TASKS.md). After teaching and a verified empty run, the operator selects `mcp` before you select **m → 3 → c**. This allows a single request and up to two head images. Human confirmations remain in the task terminal.
+
 Choose the number that matches the lab. The menu stays open between tests. No package installation, network changes, image uploads, robot connections or movements happen just by opening it.
 
 | What you have | What to choose |
@@ -27,7 +29,7 @@ Choose the number that matches the lab. The menu stays open between tests. No pa
 | Robot state access, even without hands | **7** reads state for six seconds. Choose body only or include both Dex3 hands and the second IMU. |
 | Matching NVIDIA controller already running | **8** is for the lab operator. Choose passive standing, confirmed unloaded gestures or an isolated simulator. See [the controller checklist](CONTROLLER.md). |
 
-**Main menu 5 and 6 only record results.** The operator runs an exercise the lab already supports. Each scorecard records which controls were used, including a practice option. For Codex-selected trials, use **a** for the photo and the portable task terminal for the movement. A successful operator trial does not establish autonomous performance.
+**Main menu 5 and 6 only record results.** Select **6 → 5** to score an observed MCP placement and select the matching request ID. Keep trials under **a** separate from the live agent benchmark.
 
 ### Before leaving for the lab
 

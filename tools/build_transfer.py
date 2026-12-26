@@ -15,6 +15,7 @@ sys.path.insert(0, str(KIT))
 
 import cache_image  # noqa: E402
 import linux_tools  # noqa: E402
+import mcp_runtime  # noqa: E402
 import offline_image  # noqa: E402
 from laptop import ARCHIVE, SHA  # noqa: E402
 from vision import check  # noqa: E402
@@ -68,6 +69,10 @@ def build(dest, download=False):
         offline_image.manifest(cache, full=True)
     if cache.exists():
         packages(cache, download)
+        if download or (cache / "tools/mcp").is_dir():
+            mcp_runtime.files(cache / "tools/mcp", download)
+        else:
+            print("Optional MCP runtime absent. Menu m can download it with permission.")
     else:
         print("Small kit only. Setup on the laptop may require downloads.")
     inputs = [
@@ -75,18 +80,24 @@ def build(dest, download=False):
         *sorted(KIT.glob("*.md")),
         *sorted(KIT.glob("*.sh")),
         KIT / "preview.html",
+        KIT / "mcp-linux.json",
         ARCHIVE,
         KIT / "G1-Green-A4.pdf",
         *sorted((KIT / "frames").glob("*.jpg")),
     ]
     check(len(list((KIT / "frames").glob("*.jpg"))) == 6, "Expected six replay images")
+    package = PROJECT / "src/unitree_g1_mcp"
+    inputs.extend(sorted(package.glob("*.py")))
+    for pattern in ("*.txt", "*.jpg"):
+        inputs.extend(sorted((package / "guidelines").glob(pattern)))
     with tempfile.TemporaryDirectory(dir=dest) as scratch:
         tmp = Path(scratch)
         arc = tmp / "G1-Monday.zip"
         with zipfile.ZipFile(arc, "w", compression=zipfile.ZIP_DEFLATED) as z:
             for path in inputs:
                 check(not path.is_symlink(), f"Refusing to package symlink {path}")
-                entry = Path("G1-Monday") / path.relative_to(KIT)
+                base = PROJECT if package in path.parents else KIT
+                entry = Path("G1-Monday") / path.relative_to(base)
                 z.write(path, entry, compress_type=zipfile.ZIP_STORED if path == ARCHIVE else None)
         with zipfile.ZipFile(arc) as z:
             check(z.testzip() is None, "Transfer ZIP failed verification")

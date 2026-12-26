@@ -153,8 +153,19 @@ def propose(feed, task, root, model=None):
     return ok
 
 
-def consume(driver, task, cutoff, used, expected=None):
-    item = json.loads((driver.bridge / "task.json").read_text())
+def consume(driver, task, cutoff, used, expected=None, *, proposal=None):
+    if proposal is None:
+        item = json.loads((driver.bridge / "task.json").read_text())
+        check("transport" not in item, "MCP decisions require a live operator connection")
+    else:
+        item, photo = proposal
+        check(
+            task == "pick"
+            and driver.mode == "real"
+            and item["epoch"] == driver.epoch
+            and item["transport"] == "mcp",
+            "Wrong task or controller",
+        )
     check(
         item and item["task"] == task and item["label"] == INTENT[task],
         "Request a fresh Codex decision for this task",
@@ -170,7 +181,8 @@ def consume(driver, task, cutoff, used, expected=None):
         and -0.1 <= time.time() - meta["stamp"] / 1e9 <= 25,
         "Decision expired. Ask again.",
     )
-    photo = (driver.bridge / "task.jpg").read_bytes()
+    if proposal is None:
+        photo = (driver.bridge / "task.jpg").read_bytes()
     check(hashlib.sha256(photo).hexdigest() == meta["sha256"], "Photo changed")
     if expected is None:
         check(item["id"] not in used, "Already consumed")

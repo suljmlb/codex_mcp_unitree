@@ -56,6 +56,17 @@ class Cases(unittest.TestCase):
             proc.assert_not_called()
             camera.assert_not_called()
 
+    def test_mcp_score_requires_operator_observation(self):
+        folder = self.path / "tasks/20261228-real-pick"
+        folder.mkdir(parents=True)
+        entry = dict(decision=dict(transport="mcp", id="b" * 32), status="command completed")
+        (folder / "trial.json").write_text(json.dumps(entry))
+        self.run_menu(["6", "5", "1", "y", "y", "y", "n", "n", "n", "q"])
+        card = json.loads(next(self.root.glob("*/result.json")).read_text())
+        self.assertFalse(card["success"])
+        self.assertEqual(card["task_folder"], folder.name)
+        self.assertIn(entry["decision"]["id"], (self.root / "scores.csv").read_text())
+
     def test_all_setup_paths(self):
         for commands, name, value in [
             (["1", "lab@robot", ""], "ssh", "lab@robot"),

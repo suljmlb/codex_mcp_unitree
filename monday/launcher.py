@@ -313,6 +313,7 @@ def display(feed):
     if os.getenv("G1_LAPTOP_MENU"):
         print("  L  Laptop setup, Codex login and controller panels")
     print("  a  Codex walking and transfer · experimental")
+    print("  m  Live Codex via MCP · inspect or request a supervised can transfer")
     print("  9  Show scorecards                  0  Check this computer")
     if feed:
         print("  Enter  Save frame     t  Test feed     x  Close camera")
@@ -383,6 +384,10 @@ def run(flags, runs, exclusive, camera_session):
                     laptop.menu()
                 elif key == "a":
                     guarded_menu(feed, photos)
+                elif key == "m":
+                    import mcp_agent
+
+                    mcp_agent.menu(feed)
                 elif key == "9":
                     bench.ledger(root, True)
                     print("Sensor files and controller trials are separate under", runs)

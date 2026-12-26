@@ -22,12 +22,21 @@ USB drive connected during setup. There is no need to unzip first.
   L then 1    Check the laptop, load NVIDIA and test the controller
   L then 2    Sign in to Codex with internet access
   L then 3    Set up camera packages if missing
+  m then 1    Check MCP locally with a simulated photo
   a then 3    Rehearse both trials without the robot
   1           Connect the head color camera with the lab's help
   t           Test the live picture
+  m then 2    Ask live Codex through MCP about one image, no movement
   a then 5    Check the green page taped upright on a board for walking
   a then 6    Check the can left of the same page taped flat on a table
   3           Test five object placements without any motion
+
+For live Codex picking up the can, read HANDOFF.md and G1-Monday/TASKS.md.
+Use a commissioned G1 with both Dex3 hands and a trained operator.
+After check, teach and a verified dry run, the operator chooses mcp.
+In the camera menu choose m then 3. Type c only with permission to send
+up to two photos and let Codex request one transfer or hold. The operator
+approves motion and release separately. Use 6 then 5 to score the result.
 
 Show G1-Monday/TASKS.md to the operator before testing. Real controller
 startup can cause immediate motion. Only the trained lab operator

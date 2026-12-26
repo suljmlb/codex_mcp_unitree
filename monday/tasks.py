@@ -341,10 +341,16 @@ class Session:
                 keys += ["dry"]
             if self.empty is not None:
                 keys += ["pick"]
+                if self.profile and self.d.with_hands and self.d.mode == "real":
+                    keys += ["mcp"]
         return keys
 
-    def attempt(self, kind):
-        check(kind in self.options() and kind != "teach", "Prerequisite missing")
+    def attempt(self, kind, *, peer=None):
+        check(kind in self.options() and kind not in ("teach", "mcp"), "Prerequisite missing")
+        if peer:
+            check(kind == "pick" and "mcp" in self.options(), "Requires real taught transfer")
+            peer.connected()
+        proposal = peer.proposal if peer else None
         driver = self.d
         folder = self.folder(kind)
         token = secrets.token_hex(16)
@@ -379,7 +385,7 @@ class Session:
             decision = ref = None
             task = "walk" if kind in ("walk", "short") else kind
             if task in ("walk", "pick"):
-                decision, photo = consume(driver, task, self.cutoff, self.used)
+                decision, photo = consume(driver, task, self.cutoff, self.used, proposal=proposal)
                 (folder / "decision.jpg").write_bytes(photo)
                 meta["decision"] = decision
                 img = driver.cv2.imdecode(
@@ -389,7 +395,7 @@ class Session:
                 if kind == "pick":
                     match(ref, self.profile["fixture"])
                 match(features(data["head"][1][1], task), ref)
-                print("Codex", decision["label"], decision["cue"])
+                print("Codex MCP" if peer else "Codex", decision["label"], decision["cue"])
             check(
                 driver.cv2.imwrite(str(folder / "current.jpg"), data["head"][1][1]),
                 "Cannot save view",
@@ -411,11 +417,13 @@ class Session:
             if input(f"Type '{phrase}' for one attempt > ").strip() != phrase:
                 meta["status"] = "cancelled"
                 return
+            if peer:
+                peer.connected()
             driver.arm()
             data, g, new = idle(driver, True, 0.22)
             check(distance(new, baseline) < 0.008, "Baseline changed")
             if decision:
-                consume(driver, task, self.cutoff, self.used, decision)
+                consume(driver, task, self.cutoff, self.used, decision, proposal=proposal)
                 match(features(data["head"][1][1], task), ref)
             if path:
                 path = Transfer(driver, self.profile, new)
@@ -423,7 +431,13 @@ class Session:
                     path.grip(self.empty)
             print("Enter or Ctrl-C aborts. The physical stop is independent.", flush=True)
             self.aborted = True
-            result = stream(driver, kind, token, log, path=path, reference=ref)
+
+            def agent_input(phase):
+                peer.connected()
+                return control_input(phase)
+
+            settings = {"stop": agent_input} if peer else {}
+            result = stream(driver, kind, token, log, path=path, reference=ref, **settings)
             driver.disarm()
             idle(driver, seconds=0.7)
             meta["status"] = "command completed"
@@ -454,6 +468,7 @@ class Session:
                 meta["dry_verified_by_operator"] = self.empty is not None
             print("Measure the outcome independently. Command completion does not score success.")
             self.aborted = False
+            return True
         except BaseException as exc:
             meta.update(status="aborted", reason=str(exc) or type(exc).__name__)
             raise
@@ -495,6 +510,10 @@ def main():
                 try:
                     if key == "teach":
                         session.calibrate()
+                    elif key == "mcp":
+                        from mcp_link import receive
+
+                        receive(session)
                     else:
                         session.attempt(key)
                 except (RuntimeError, ValueError, OSError, KeyError) as exc:

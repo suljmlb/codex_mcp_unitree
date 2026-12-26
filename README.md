@@ -9,7 +9,9 @@
 1. **Whole-body controller quality.** Measure balance, responsiveness, heading drift, straight-line travel and stopping. Compare requests with the controller's response and independently measured results.
 2. **Live Codex control from head RGB.** Test recognition, the choice to act or hold, and a supervised stationary pick-and-place. The original simulation uses a bottle. Monday's rig uses an empty red Coca-Cola can and a green A4 sheet. A different object requires new vision checks and calibration.
 
-The Linux harness sends one approved head photo to Codex. It accepts a small set of decisions, then a person reviews the proposed trial. A local program streams short targets to NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here). Its Balance and Walk models control the legs and waist. The upper-body controller follows taught arm and finger poses. Unitree SDK2 carries commands over a wired link. The original MCP server targets the simulator. The physical path uses Codex CLI and a guarded ROS 2 client. Report these as separate experiments.
+**For the live Codex experiment, choose `m`.** The CLI starts the project's MCP server with a physical session. Codex sees a head RGB photo, then calls `hold` or requests one taught left-hand transfer with `pick_and_place`. The trained operator approves starting the movement and opening the fingers. When the controller acknowledges completion, Codex can inspect a second image. Score the real placement independently.
+
+The local task program streams targets to NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here). Its Balance and Walk models handle the lower body. The upper-body controller follows poses taught on the actual rig. Unitree SDK2 carries commands over the wired link. The separate walking experiment and the older single-photo classifier remain under `a`.
 
 ## Start on Linux
 
@@ -29,11 +31,14 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 |---|---|
 | `L → 1` | Prepare the reviewed controller build and test dependencies with robot networking disabled. |
 | `L → 2`, `L → 3` | Sign in to Codex on a trusted laptop, then add missing camera packages. Codex requests need internet. |
+| `m → 1` | Verify MCP with a synthetic image. The USB has the private x86-64 Linux Python runtime. A Git-only copy can download it with permission. |
 | `2`, then `4` | Open a synthetic replay. Select a current frame and a local color check to stay offline. |
 | `a → 3` | Rehearse both command paths with synthetic readings. |
 | `1`, then `t` | Choose the actual head feed with the lab and test continuity. |
+| `m → 2 → c` | Test live Codex through MCP with one approved photo. Only observation tools are exposed. |
+| Operator `mcp`, then `m → 3 → c` | Request one real supervised trial. Requires a commissioned controller, both Dex3 hands, approved teaching controls, a verified empty sweep and the [operator procedure](monday/TASKS.md). |
 | `3`, `a → 5`, `a → 6` | Score five object positions and check the walking and table layouts. |
-| `5`, `6`, `9` | Record measured walk and placement outcomes, then view scores. These entries only score trials. |
+| `5`, `6`, `9` | Record measured walk and placement outcomes, then view scores. Use `6 → 5` for a placement linked to its MCP request ID. |
 
 **Physical validation is outstanding.** The controller can change robot mode and move fingers on startup. A trained operator must review the controller changes, verify in isolated simulation, provide physical support and independently test stopping before any real trial. Read [the operator guide](monday/TASKS.md) before using the physical panels. Closing the camera menu cannot stop the G1.
 
@@ -43,6 +48,7 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | Standalone Linux agent briefing and test plan. |
 | [monday/](monday/) | Active launcher, head RGB inputs, decision logic, controller preparation, command guard, measurements and offline tests. |
+| [physical.py](src/unitree_g1_mcp/physical.py) · [mcp_agent.py](monday/mcp_agent.py) · [mcp_link.py](monday/mcp_link.py) | Physical MCP tool definitions, live Codex launcher and one-use operator connection. The standard simulator entry point is unchanged. |
 | [monday/G1-runtime.zip](monday/G1-runtime.zip) | Pinned NVIDIA source subset, models, G1 geometry, Unitree SDK2 Python files and licenses. The launcher verifies and stages this archive. |
 | [tools/build_transfer.py](tools/build_transfer.py) | Rebuild the portable folder. The 10.3 GB Docker image and optional Linux downloads are cached outside Git. A clone can fetch them on demand. |
 | [SIMULATION.md](SIMULATION.md) · [src/](src/) · [scripts/](scripts/) · [tests/](tests/) | Simulation MCP server, original experiments, Mac runtime and offline contract tests inherited from [main](https://github.com/suljmlb/codex_mcp_unitree/tree/main). |

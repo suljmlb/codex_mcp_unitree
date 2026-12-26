@@ -85,7 +85,9 @@ async def call(session: Session, name, arguments):
         except Blocked:
             if name != "stop":
                 raise
-        async with asyncio.timeout(48):
+        # The supervised physical transfer can include human review, a
+        # 52-second bounded stream and a final head image.
+        async with asyncio.timeout(getattr(session, "call_timeout", 48)):
             data, views = await session.execute(name, args, request_id)
         data.update(meta)
         if views:
@@ -141,7 +143,12 @@ def build(session):
             "Simulated Dex3 grasp. Read get_task, then observe. Use the latest "
             "observation ID to set the right hand once. The lift test ends automatically."
         )
-    app = Server("unitree-g1-sim", version="0.4.0", instructions=instructions)
+    instructions = getattr(session, "instructions", instructions)
+    app = Server(
+        getattr(session, "server_name", "unitree-g1-sim"),
+        version="0.4.0",
+        instructions=instructions,
+    )
     tools = [
         tool
         for tool in catalog(registry=session.registry, action_notes=session.action_notes)
