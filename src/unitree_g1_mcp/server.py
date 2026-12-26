@@ -7,7 +7,7 @@ import json
 from mcp import types
 from mcp.server.lowlevel import Server
 
-from .contracts import ACTION_NOTE, ALL_READS, INSTRUCTIONS, MOTIONS, WITH_EXPERIENCE, catalog
+from .contracts import ACTION_NOTE, ALL_READS, INSTRUCTIONS, MOTIONS, catalog
 from .observations import Blocked
 from .session import Session, token
 
@@ -43,9 +43,12 @@ def result(data, views=None, error=False):
     ]
     for name, blob in (views or {}).items():
         label = "Previous episode · " if data.get("source") == "experience" else ""
-        blocks.append(
-            types.TextContent(type="text", text=f"{label}{name} RGB · {data['image_time_s']} s")
+        title = (
+            f"Hand reference · {name}"
+            if data.get("source") == "hand_reference"
+            else f"{label}{name} RGB · {data['image_time_s']} s"
         )
+        blocks.append(types.TextContent(type="text", text=title))
         blocks.append(
             types.ImageContent(
                 type="image", mimeType="image/jpeg", data=base64.b64encode(blob).decode("ascii")
@@ -72,7 +75,7 @@ async def call(session: Session, name, arguments):
                 if not note.strip() or not note.isprintable():
                     raise ValueError()
                 caption["action_note"] = note.strip()
-            args = WITH_EXPERIENCE[name][0].model_validate(arguments)
+            args = session.registry[name][0].model_validate(arguments)
         except (KeyError, ValueError, TypeError):
             # Do not save arbitrary rejected strings or echo validation exceptions.
             audit.write("rejected", **meta, tool=name if name in session.tools else None)
@@ -131,12 +134,17 @@ def build(session):
         if set(session.tools) <= ALL_READS
         else INSTRUCTIONS
     )
+    if session.whole_body and instructions == INSTRUCTIONS:
+        instructions = INSTRUCTIONS.replace("all three images", "the head image")
+    if session.grasp_only and "set_hand" in session.tools:
+        instructions = (
+            "Simulated Dex3 grasp. Read get_task, then observe. Use the latest "
+            "observation ID to set the right hand once. The lift test ends automatically."
+        )
     app = Server("unitree-g1-sim", version="0.4.0", instructions=instructions)
     tools = [
         tool
-        for tool in catalog(
-            experience=session.experience is not None, action_notes=session.action_notes
-        )
+        for tool in catalog(registry=session.registry, action_notes=session.action_notes)
         if tool.name in session.tools
     ]
     try:

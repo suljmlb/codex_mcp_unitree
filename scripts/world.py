@@ -1,6 +1,7 @@
 """Trusted setup only. Produce independent sensor, scene and optics variation."""
 
 import math
+import os
 import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,9 +15,54 @@ from skydive.fixtures import add_dial, add_drawer
 from skydive.kitchen import add_bottle
 
 
-def nominal_robot():
+def install_dex3(root):
+    """Replace both wrist assemblies using only the fixed G1 robot description."""
+    default = (
+        Path(os.environ["G1_HARNESS"])
+        / "third_party/scalebfm/ScaleBridge/scalebridge/data/robot/g1_29dof/g1_29dof_dex3.xml"
+    )
+    source = Path(os.environ.get("G1_DEX3_XML", default)).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing Dex3 model {source}. Set G1_DEX3_XML to the G1 Dex3 XML.")
+    robot = ET.parse(source)
+    meshdir = source.parent / robot.find("compiler").get("meshdir", ".")
+    assets, motors = root.find("asset"), root.find("actuator")
+    for section in (assets, motors):
+        for element in list(section):
+            if "dex1" in element.get("name", "").lower():
+                section.remove(element)
+    for mesh in robot.findall("asset/mesh"):
+        if "_hand_" in mesh.get("name", ""):
+            mesh.set("file", str(meshdir / mesh.get("file")))
+            assets.append(mesh)
+    for motor in robot.findall("actuator/motor"):
+        if "_hand_" in motor.get("joint", ""):
+            motors.append(motor)
+    for side in ("left", "right"):
+        # The donor's wrist inertia includes its fixed palm. Never add this
+        # mass on top of the original wrist or retain a Dex1 slide or linkage.
+        pitch = root.find(f".//body[@name='{side}_wrist_pitch_link']")
+        path = f"body[@name='{side}_wrist_yaw_link']"
+        old = pitch.find(path)
+        wrist = robot.find(".//" + path)
+        camera = old.find(f".//camera[@name='{side}_wrist_rgb']")
+        # Provisional rigid mount on the wrist, looking across all three digits.
+        camera.set("pos", string([0.032, -0.063 if side == "left" else 0.063, 0.112]))
+        camera.set("xyaxes", "0 -1 0 0.71934 0 0.69466")
+        camera.set("fovy", "76")
+        wrist.append(camera)
+        pitch.remove(old)
+        pitch.append(wrist)
+
+
+def nominal_robot(hands="dex1"):
     """Use a different, fixed source for calibration. Strip everything except the mechanism."""
-    pelvis = ET.parse(scene.DEFAULT_SCENE).find(".//body[@name='pelvis']")
+    calibration = ET.parse(scene.DEFAULT_SCENE)
+    if hands == "dex3":
+        install_dex3(calibration.getroot())
+    elif hands != "dex1":
+        raise ValueError("Unknown hand model")
+    pelvis = calibration.find(".//body[@name='pelvis']")
     root = ET.fromstring('<mujoco><compiler angle="radian"/><worldbody/></mujoco>')
     for body in pelvis.iter("body"):
         body.attrib.pop("childclass", None)
@@ -68,7 +114,7 @@ def enclose_drawer(cabinet):
     rail.attrib.update(name="drawer_case_rail", pos=".181 0 .147", size=".008 .142 .035")
 
 
-def scene_tree(task, rng):
+def scene_tree(task, rng, hands="dex1"):
     rooms = catalog()
     source = rooms["countertop-transfer-seed0"].scene
     root = ET.parse(source).getroot()
@@ -77,17 +123,22 @@ def scene_tree(task, rng):
         compiler.set(k, str(source.parent / compiler.get(k, ".")))
     # Opposite slide axes give symmetric finger motion when the two joint
     # coordinates match. Couple each hand internally, leaving contacts free.
-    equality = ET.SubElement(root, "equality")
-    for side in ("left", "right"):
-        ET.SubElement(
-            equality,
-            "joint",
-            name=f"{side}_dex1_linkage",
-            joint1=f"{side}_dex1_finger_joint_1",
-            joint2=f"{side}_dex1_finger_joint_2",
-            polycoef="0 1 0 0 0",
-            solref="0.004 1",
-        )
+    if hands == "dex1":
+        equality = ET.SubElement(root, "equality")
+        for side in ("left", "right"):
+            ET.SubElement(
+                equality,
+                "joint",
+                name=f"{side}_dex1_linkage",
+                joint1=f"{side}_dex1_finger_joint_1",
+                joint2=f"{side}_dex1_finger_joint_2",
+                polycoef="0 1 0 0 0",
+                solref="0.004 1",
+            )
+    elif hands == "dex3":
+        install_dex3(root)
+    else:
+        raise ValueError("Unknown hand model")
     world = root.find("worldbody")
     world.remove(world.find("body[@name='transfer_block']"))
     mat = world.find("body[@name='transfer_mat']")
@@ -172,8 +223,33 @@ def scene_tree(task, rng):
     return root
 
 
-def load(task, rng):
-    root = scene_tree(task, rng)
+def load(task, rng, hands="dex1"):
+    head_only = task in ("standing", "standing_grasp")
+    if task == "standing_grasp":
+        task = "grasp"
+    if task in ("grasp", "standing") and hands != "dex3":
+        raise ValueError("This fixture requires Dex3")
+    root = scene_tree("bottle" if task in ("grasp", "standing") else task, rng, hands)
+    if task == "grasp":
+        # One-time alignment before compilation. The sampled bottle physics,
+        # visual appearance and sensor noise still vary across seeds.
+        world = root.find("worldbody")
+        world.find("body[@name='bottle']").set("pos", "2.52537866 -2.24288028 0.980")
+        world.find("body[@name='transfer_mat']").set("pos", "2.79263717 -2.33594133 0.922")
+    elif task == "standing":
+        # Sample both workpieces before compilation. Leave the robot free.
+        world = root.find("worldbody")
+        x = 2.52537866 + rng.uniform(-0.004, 0.004)
+        y = -2.24288028 + rng.uniform(-0.003, 0.003)
+        world.find("body[@name='bottle']").set("pos", string([x, y, 0.980]))
+        world.find("body[@name='transfer_mat']").set(
+            "pos", string([x + rng.uniform(0.13, 0.17), y + rng.uniform(-0.025, 0.025), 0.922])
+        )
+    if head_only:
+        for parent in root.iter("body"):
+            for camera in parent.findall("camera"):
+                if camera.get("name") != "ego":
+                    parent.remove(camera)
     with TemporaryDirectory() as tmp:
         filename = Path(tmp) / "world.xml"
         ET.ElementTree(root).write(filename)
@@ -185,4 +261,6 @@ def load(task, rng):
         -math.pi / 2 + rng.uniform(-0.06, 0.06),
         0.0,
     )
+    if task in ("grasp", "standing"):
+        spawn = (2.726052092691372, -1.8039119441213438, -1.5263849362328528, 0.0)
     return model, spawn

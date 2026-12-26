@@ -1,5 +1,6 @@
 """Opt-in end-to-end regression with a disposable simulator and the official SDK client."""
 
+import argparse
 import asyncio
 import base64
 import io
@@ -17,13 +18,24 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 
-from unitree_g1_mcp.contracts import CAMERAS, TOOLS
+from unitree_g1_mcp.contracts import CAMERAS, HEAD_ONLY, TOOLS
+from unitree_g1_mcp.dex3_study import registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def simulator(port=None, *, max_motions=None, scene="bottle", record_timing=False):
+def simulator(
+    port=None,
+    *,
+    max_motions=None,
+    scene="bottle",
+    record_timing=False,
+    condition=None,
+    seed=None,
+    show_observer=False,
+    whole_body=False,
+):
     if port is None:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -31,6 +43,12 @@ def simulator(port=None, *, max_motions=None, scene="bottle", record_timing=Fals
     descriptor = ROOT / "runs" / f"{port}.json"
     assert not descriptor.exists()
     command = [str(ROOT / "simulate"), "--port", str(port), "--scene", scene]
+    if condition:
+        command += ["--hands", "dex3", "--dex3-condition", condition]
+    if whole_body:
+        command.append("--whole-body")
+    if seed is not None:
+        command += ["--seed", str(seed)]
     if record_timing:
         command.append("--record-timing")
     if max_motions is not None:
@@ -58,6 +76,8 @@ def simulator(port=None, *, max_motions=None, scene="bottle", record_timing=Fals
             viewer.headers["Origin"] = f"http://127.0.0.1:{port}"
             assert viewer.post("/api/action", json={"type": "neutral"}).status_code == 403
             print("Isolated simulator ready", folder.name, flush=True)
+            if show_observer:
+                print("Private observer and Stop link (keep local)", link, flush=True)
             yield port, viewer, folder
     finally:
         if child.poll() is None:
@@ -66,23 +86,24 @@ def simulator(port=None, *, max_motions=None, scene="bottle", record_timing=Fals
 
 
 @asynccontextmanager
-async def stdio(port):
+async def stdio(port, **profile):
     # Use only the SDK and the sandboxed relay here. No Codex or cloud process.
-    with channel(port) as (tmp, env, prefix, relay):
+    with channel(port, **profile) as (tmp, env, prefix, relay):
         params = StdioServerParameters(
             command=prefix[0], args=[*prefix[1:-1], "/usr/bin/nc", *relay], cwd=tmp, env=env
         )
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             assert (await client.initialize()).serverInfo.version == "0.4.0"
             discovered = (await client.list_tools()).tools
-            assert {t.name for t in discovered} == set(TOOLS)
+            expected = registry(**profile) if profile else TOOLS
+            assert {t.name for t in discovered} == set(expected)
             yield client
 
 
-def check(data, content):
-    assert data["image_order"] == list(CAMERAS)
-    assert len(content) == 7
-    for i, name in enumerate(CAMERAS):
+def check(data, content, cameras=CAMERAS):
+    assert data["image_order"] == list(cameras)
+    assert len(content) == 1 + 2 * len(cameras)
+    for i, name in enumerate(cameras):
         label, block = content[2 * i + 1 : 2 * i + 3]
         assert label["text"].startswith(name + " RGB")
         assert block["type"] == "image" and block["mimeType"] == "image/jpeg"
@@ -91,24 +112,26 @@ def check(data, content):
             img.load()
 
 
-async def invoke(client, name, *, error=None, **args):
+async def invoke(client, name, *, error=None, cameras=CAMERAS, **args):
     res = await client.call_tool(name, args)
     data = json.loads(res.content[0].text)
     if error:
         assert res.isError and data["error"] == error, data
         return data
     assert not res.isError, data
-    if "image_order" in data and name != "view_camera":
-        check(data, [x.model_dump() for x in res.content])
+    if data.get("source") == "hand_reference":
+        assert name == "get_task" and data["image_order"] == ["open", "partial", "wrap"]
+    elif "image_order" in data and name != "view_camera":
+        check(data, [x.model_dump() for x in res.content], cameras)
     if "gap_mm" in data:
         print(name, data["gap_mm"], data["image_time_s"], flush=True)
     return data
 
 
-def decode_clip(folder, count):
+def decode_clip(folder, count, size=(960, 360)):
     [movie] = (folder / "recordings").glob("*.mp4")
     stream = imageio_ffmpeg.read_frames(str(movie))
-    assert next(stream)["size"] == (960, 360)
+    assert next(stream)["size"] == size
     actual = sum(1 for _ in stream)
     assert actual == count and count > 0
     print("Decoded", actual, "video frames", flush=True)
@@ -266,5 +289,68 @@ async def smoke():
     )
 
 
+async def standing_smoke():
+    """Exercise the same isolated stdio path as an actor, without a model call."""
+    for scene in ("grasp", "bottle"):
+        with simulator(
+            condition="editable", scene=scene, max_motions=1, seed=520001, whole_body=True
+        ) as (port, viewer, folder):
+            page = viewer.get("/").text
+            assert "Head RGB only" in page and "_wrist" not in page
+            async with stdio(
+                port, condition="editable", grasp_only=scene == "grasp", whole_body=True
+            ) as client:
+
+                async def read(name, **args):
+                    return await invoke(client, name, cameras=HEAD_ONLY, **args)
+
+                assert (await read("get_task"))["guide_version"] == 4
+                first = await read("observe")
+                await asyncio.sleep(3)
+                latest = await read("observe")
+                elapsed = latest["image_time_s"] - first["image_time_s"]
+                assert elapsed > 2.8
+                assert latest["recording"]["frames"] - first["recording"]["frames"] >= 30
+                print(scene, "head image time advanced", round(elapsed, 2), "s", flush=True)
+                for camera in ("left_wrist", "right_wrist"):
+                    await read(
+                        "view_camera",
+                        observation_id=latest["observation_id"],
+                        camera=camera,
+                        error="invalid_arguments",
+                    )
+                args = dict(side="right", pose="open")
+                await read(
+                    "set_hand",
+                    observation_id=first["observation_id"],
+                    **args,
+                    error="stale_observation",
+                )
+                assert viewer.get("/api/state").json()["sequence"] == 0
+                if scene == "grasp":
+                    # Negative control. An open hand should finish without retaining the bottle.
+                    end = await read("set_hand", observation_id=latest["observation_id"], **args)
+                    assert viewer.get("/api/state").json()["completion"]["passed"] is False
+                else:
+                    after = await read(
+                        "move_arm",
+                        observation_id=latest["observation_id"],
+                        side="right",
+                        direction="up",
+                        distance_cm=4,
+                    )
+                    assert after["action"]["execution"] == "completed"
+                    history = await read("search_history")
+                    past = await read("inspect_history", handle=history["rows"][0]["handle"])
+                    assert past["image_order"] == list(HEAD_ONLY)
+                    end = await read("done", observation_id=after["observation_id"])
+                    assert viewer.get("/api/state").json()["time"] - after["state_time_s"] >= 3
+                assert end["ended"] and end["recording"]["status"] == "saved"
+                decode_clip(folder, end["recording"]["frames"], size=(640, 360))
+    print("PASS head-only stdio, advancing balance, stale ID, negative grasp, history and settling")
+
+
 if __name__ == "__main__":
-    asyncio.run(smoke())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--whole-body", action="store_true")
+    asyncio.run(standing_smoke() if parser.parse_args().whole_body else smoke())

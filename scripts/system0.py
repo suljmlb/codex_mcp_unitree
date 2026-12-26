@@ -20,9 +20,24 @@ INPUT = struct.Struct("<4Bd68f")
 # status, walking, 15 lower torques, 14 arm targets, 14 arm feedforward
 # torques, two gripper efforts, x/y/yaw/height, IMU attitude and heading error
 OUTPUT = struct.Struct("<BB54f")
+# Dex3 replaces two linear coordinates with 14 rotary encoders, in radians.
+# Keep the 29-joint policy input and the Dex1 wire format unchanged.
+DEX3_INPUT = struct.Struct("<4B7d92f")
+DEX3_OUTPUT = struct.Struct("<BB66f")
 IDLE, ACTIVE, REJECTED, FALL = range(4)
-NONE, ARM, JOG, GRIP, TRAVEL, NEUTRAL, STOP, ZERO = range(8)
+NONE, ARM, JOG, GRIP, TRAVEL, NEUTRAL, STOP, ZERO, FINGER, HAND = range(10)
 SIDES = ("left", "right")
+# Explicit channel names. The MuJoCo tree lists middle before index on both
+# sides, while Unitree's XR example orders the right hand differently.
+DEX3_NAMES = tuple(
+    f"{side}_hand_{digit}_{i}"
+    for side, digits in (
+        ("left", ("thumb", "middle", "index")),
+        ("right", ("thumb", "index", "middle")),
+    )
+    for digit in digits
+    for i in range(3 if digit == "thumb" else 2)
+)
 LEGS = ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
 ARMS = (
     "shoulder_pitch",
@@ -51,6 +66,12 @@ SIDE_MAX_CORRECTION = 0.05  # metres
 GRIP_OFFSET = np.array([0.155, 0.0, 0.0])
 OPEN = 0.0245
 CLOSED = -0.020
+
+
+def encode(fmt, command, sample):
+    if fmt is DEX3_INPUT and command[0] != HAND:
+        command = (*command, *([0.0] * 6))
+    return fmt.pack(*command, *sample)
 
 
 def arm_servo(target, feedforward, position, velocity):
@@ -103,16 +124,26 @@ class Kinematics:
 
     def __init__(self, path):
         m = self.model = mj.MjModel.from_xml_path(str(path))
-        if (m.nq, m.nv, m.ngeom, m.ncam, m.nsensor, m.nu) != (40, 39, 0, 0, 0, 0):
+        if (m.nq, m.nv) not in ((40, 39), (50, 49)) or any(
+            (m.ngeom, m.ncam, m.nsensor, m.nu, m.neq)
+        ):
             raise ValueError("Expected a bare G1 kinematic tree")
+        self.dex3 = m.nq == 50
         self.data = mj.MjData(m)
         joints = np.array([m.joint(j + "_joint").id for j in NAMES])
         self.addr = m.jnt_qposadr[joints]
         self.dofs = m.jnt_dofadr[joints]
         self.limits = m.jnt_range[joints]
-        self.fingers = np.array(
-            [m.joint(f"{s}_dex1_finger_joint_{i}").qposadr[0] for s in SIDES for i in (1, 2)]
-        )
+        if self.dex3:
+            ids = [m.joint(name + "_joint").id for name in DEX3_NAMES]
+            self.fingers = m.jnt_qposadr[ids]
+            self.finger_dofs = m.jnt_dofadr[ids]
+            self.finger_limits = m.jnt_range[ids]
+            self.effort_limits = m.jnt_actfrcrange[ids].T
+        else:
+            self.fingers = np.array(
+                [m.joint(f"{s}_dex1_finger_joint_{i}").qposadr[0] for s in SIDES for i in (1, 2)]
+            )
         self.ankles = [m.body(s + "_ankle_roll_link").id for s in SIDES]
         self.wrists = [m.body(s + "_wrist_yaw_link").id for s in SIDES]
         self.soles = np.array(
@@ -136,7 +167,7 @@ class Kinematics:
         # bounds roll/pitch drift, while yaw remains unobservable and drifts.
         m, d = self.model, self.data
         d.qpos[self.addr] = q
-        d.qpos[self.fingers] = np.repeat(motors, 2)
+        d.qpos[self.fingers] = motors if self.dex3 else np.repeat(motors, 2)
         if not self.ticks:
             d.qpos[:7] = [0, 0, 0, 1, 0, 0, 0]
             mj.mj_kinematics(m, d)
@@ -180,7 +211,9 @@ class Kinematics:
         d = self.data
         body = self.wrists[side]
         r = Rotation.from_matrix(d.xmat[body].reshape(3, 3))
-        return d.xpos[body] + r.apply(GRIP_OFFSET), r
+        # There is no agreed Dex3 grasp centre. Use the wrist joint itself.
+        point = d.xpos[body].copy() if self.dex3 else d.xpos[body] + r.apply(GRIP_OFFSET)
+        return point, r
 
     def solve(self, side, seed, goal, orientation):
         m, d = self.model, self.data
@@ -212,7 +245,8 @@ class Controller:
         self.fk = Kinematics(folder / "kinematics.xml")
         self.gear = SonicGear(folder)
         self.target = np.r_[REST, READY]
-        self.hands = np.full(2, OPEN)
+        self.input, self.output = (DEX3_INPUT, DEX3_OUTPUT) if self.fk.dex3 else (INPUT, OUTPUT)
+        self.hands = np.zeros(14) if self.fk.dex3 else np.full(2, OPEN)
         self.kind = NONE
         self.ticks = 0
         self.home = np.zeros(3)
@@ -256,6 +290,8 @@ class Controller:
         if kind == STOP:
             self.kind = NONE
             self.target[15:] = q[15:]
+            if self.fk.dex3:
+                self.hands = np.clip(self.fk.data.qpos[self.fk.fingers], *self.fk.finger_limits.T)
             self.status = IDLE
             return
         if self.kind != NONE:
@@ -279,11 +315,23 @@ class Controller:
             if not lo <= self.goal <= hi:
                 self.kind, self.status = NONE, REJECTED
             self.seconds = max(0.2, abs(value) / 50)
-        elif kind == GRIP and index < 2 and value in (0, 1):
+        elif kind == HAND and self.fk.dex3 and index < 2:
+            self.channels = slice(7 * index, 7 * index + 7)
+            lo, hi = self.fk.finger_limits[self.channels].T
+            if not ((lo <= value) & (value <= hi)).all():
+                self.kind, self.status = NONE, REJECTED
+            self.seconds = max(0.4, np.max(np.abs(self.hands[self.channels] - value)) / 1.6)
+        elif kind == FINGER and self.fk.dex3 and index < len(self.hands):
+            # One absolute encoder target for isolated simulation checks.
+            lo, hi = self.fk.finger_limits[index]
+            if not lo <= value <= hi:
+                self.kind, self.status = NONE, REJECTED
+            self.seconds = max(0.35, abs(value - self.hands[index]))
+        elif kind == GRIP and not self.fk.dex3 and index < 2 and value in (0, 1):
             self.seconds = 0.4
         elif kind == TRAVEL and axis < 6 and 5 <= value <= (100 if axis < 4 else 180):
             self.plan_travel(axis, value)
-        elif kind == NEUTRAL:
+        elif kind == NEUTRAL and not self.fk.dex3:
             self.seconds = max(1.4, np.max(np.abs(self.start[15:] - READY)))
         else:
             raise ValueError("Invalid objective")
@@ -321,6 +369,12 @@ class Controller:
         elif k == GRIP:
             goal = CLOSED if self.value else OPEN
             self.hands[i] = (1 - blend) * self.initial_grip[i] + blend * goal
+        elif k == FINGER:
+            self.hands[i] = (1 - blend) * self.initial_grip[i] + blend * self.value
+        elif k == HAND:
+            self.hands[self.channels] = (1 - blend) * self.initial_grip[
+                self.channels
+            ] + blend * self.value
         elif k == NEUTRAL:
             self.target[15:] = (1 - blend) * self.start[15:] + blend * READY
             self.hands = (1 - blend) * self.initial_grip + blend * OPEN
@@ -344,13 +398,20 @@ class Controller:
         return cmd
 
     def tick(self, packet):
-        op, index, axis, frame, value, *values = INPUT.unpack(packet)
+        op, index, axis, frame, value, *values = self.input.unpack(packet)
         vals = np.asarray(values)
         if not np.isfinite(vals).all() or not math.isfinite(value):
             raise ValueError("Invalid sensor packet")
+        if self.fk.dex3:
+            if op == HAND:
+                value = np.r_[value, vals[:6]]
+            elif np.any(vals[:6]):
+                raise ValueError("Invalid command padding")
+            vals = vals[6:]
         q, dq = vals[:29], vals[29:58]
         gyro, accel = vals[58:61], vals[61:64]
-        motors, vel = vals[64:66], vals[66:]
+        split = 64 + len(self.hands)
+        motors, vel = vals[64:split], vals[split:]
         fk = self.fk
         fk.sense(q, gyro, accel, motors)
         if self.ticks % DECIMATION == 0:
@@ -366,7 +427,12 @@ class Controller:
         self.ticks += 1
         lower_effort = KP[:15] * (self.target[:15] - q[:15]) - KD[:15] * dq[:15]
         arm_gravity = fk.gravity[fk.dofs[15:]]
-        jaws = np.clip(2000 * (self.hands - motors) - 15 * vel, -20, 20)
+        if fk.dex3:
+            # Simulation gains only. The nominal mechanism supplies unloaded gravity.
+            effort = fk.gravity[fk.finger_dofs] + 8 * (self.hands - motors) - 0.5 * vel
+            hand_effort = np.clip(effort, *fk.effort_limits)
+        else:
+            hand_effort = np.clip(2000 * (self.hands - motors) - 15 * vel, -20, 20)
         c, s = math.cos(self.home[2]), math.sin(self.home[2])
         xy = np.array([[c, s], [-s, c]]) @ (fk.xy - self.home[:2])
         heading = math.remainder(fk.yaw - self.home[2], math.tau)
@@ -376,13 +442,13 @@ class Controller:
             else math.remainder(fk.yaw - self.heading_target, math.tau)
         )
         state = FALL if fk.rotation[2, 2] < 0.35 or fk.height < 0.35 else self.status
-        return OUTPUT.pack(
+        return self.output.pack(
             state,
             self.gear.walking,
             *lower_effort,
             *self.target[15:],
             *arm_gravity,
-            *jaws,
+            *hand_effort,
             *xy,
             heading,
             fk.height,
@@ -393,7 +459,7 @@ class Controller:
 
 def main():
     controller = Controller(Path(__file__).parent)
-    while packet := sys.stdin.buffer.read(INPUT.size):
+    while packet := sys.stdin.buffer.read(controller.input.size):
         sys.stdout.buffer.write(controller.tick(packet))
         sys.stdout.buffer.flush()
 

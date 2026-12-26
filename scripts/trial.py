@@ -13,6 +13,7 @@ from actor import EXPERIENCE_PROMPT, PROMPT, ROOT, TASK, trial_command
 from isolation import actor_profile, channel, denied_checks
 from smoke import simulator
 
+from unitree_g1_mcp import grasp
 from unitree_g1_mcp.contracts import ACTION_NOTE_GUIDE
 from unitree_g1_mcp.experience import Experience
 from unitree_g1_mcp.tasks import TASKS
@@ -70,9 +71,23 @@ def print_settings(raw):
 
 
 def attempt(
-    home, scene, *, experience=None, model=None, reasoning_effort="medium", action_notes=False
+    home,
+    scene,
+    *,
+    experience=None,
+    model=None,
+    reasoning_effort="medium",
+    action_notes=False,
+    condition=None,
+    seed=None,
+    show_observer=False,
+    whole_body=False,
 ):
-    limit = MOTION_LIMITS[scene]
+    grasp_only = scene == "grasp"
+    if grasp_only and not condition:
+        raise ValueError("Grasp testing requires a hand interface")
+    limit = 1 if grasp_only else MOTION_LIMITS[scene]
+    seconds = grasp.TRIAL_SECONDS if grasp_only else SECONDS
     intro = PROMPT
     if experience is not None:
         if Experience.load(ROOT / "experiences", experience).clip.scene != scene:
@@ -84,8 +99,30 @@ def attempt(
         + f" You have at most {limit} simulated movement commands and {SECONDS} seconds."
         " Report observed progress, recovery attempts and any remaining uncertainty."
     )
+    if grasp_only:
+        prompt = PROMPT + (
+            "Choose a right-hand grasp from the sensor readings and get_task instructions. "
+            "Call set_hand once with a fresh observation ID. The test ends automatically. "
+            "If rejected before submission due to staleness, observe again. Never repeat a "
+            "submitted command. Report only what you could verify from the receipt. "
+            f"You have {seconds} seconds."
+        )
     options = {"experience": experience}
+    if grasp_only:
+        options["grasp_only"] = True
     simulator_options = {"max_motions": limit, "scene": scene}
+    if whole_body:
+        if not condition:
+            raise ValueError("Whole-body trials require a Dex3 interface")
+        options["whole_body"] = simulator_options["whole_body"] = True
+        prompt = prompt.replace("Check all three views", "Check the head image")
+    if show_observer:
+        simulator_options["show_observer"] = True
+    if condition is not None:
+        if experience is not None or action_notes or scene not in ("bottle", "grasp"):
+            raise ValueError("Unsupported study configuration")
+        options.update(condition=condition)
+        simulator_options.update(condition=condition, seed=seed)
     if action_notes:
         options["action_notes"] = True
         simulator_options["record_timing"] = True
@@ -104,7 +141,15 @@ def attempt(
             env["CODEX_HOME"] = str(home)
             prefix[2] = account_profile(workspace, prefix[-1], home)
             denied_checks(prefix[2], port)
-            cmd = trial_command(args)
+            if show_observer:
+                print("File and direct simulator access checks passed. Starting Codex.", flush=True)
+            cmd = (
+                trial_command(
+                    args, condition=condition, grasp_only=grasp_only, whole_body=whole_body
+                )
+                if condition
+                else trial_command(args)
+            )
             if model:
                 cmd.extend(["--model", model])
             cmd.extend(
@@ -116,14 +161,16 @@ def attempt(
                     cwd=workspace,
                     env=env,
                     stdin=subprocess.DEVNULL,
-                    timeout=SECONDS,
+                    timeout=seconds,
                     capture_output=True,
                     text=True,
                 )
             except subprocess.TimeoutExpired as exc:
+                raw, status = exc.stderr, "timeout"
                 print_settings(exc.stderr)
                 print("Trial reached its time limit")
             else:
+                raw, status = outcome.stderr, "cli_error" if outcome.returncode else "finished"
                 print_settings(outcome.stderr)
                 if outcome.returncode:
                     signals = (
@@ -156,12 +203,23 @@ def attempt(
         print(
             "Sequence",
             state["sequence"],
-            "declared",
+            "test completed" if grasp_only else "declared",
             bool(state["completion"]),
             "passed",
             (state["completion"] or {}).get("passed"),
         )
     print("Private episode", folder.name)
+    if condition:
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", "replace")
+        fields = {}
+        for line in (raw or "").splitlines()[:40]:
+            k, _, v = line.partition(": ")
+            if k.strip() in ("model", "reasoning", "reasoning effort") and re.fullmatch(
+                r"[a-zA-Z0-9._-]{1,64}", v.strip()
+            ):
+                fields[k.strip()] = v.strip()
+        return folder, status, fields
     if action_notes and state["sequence"]:
         from record_notes import render
 

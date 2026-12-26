@@ -10,7 +10,8 @@ from typing import Protocol
 
 import httpx
 
-from .contracts import CAMERAS
+from .contracts import CAMERAS, HEAD_ONLY
+from .grasp import profile
 from .observations import Blocked, State
 
 
@@ -31,7 +32,19 @@ def unique(pairs):
 
 
 class Skydive:
-    def __init__(self, root: Path, port: int, *, expected_run: str | None = None):
+    def __init__(
+        self,
+        root: Path,
+        port: int,
+        *,
+        expected_run: str | None = None,
+        condition=None,
+        grasp_only=False,
+        whole_body=False,
+    ):
+        self.condition = condition
+        self.camera_names = HEAD_ONLY if whole_body else CAMERAS
+        self.profile = profile(condition, grasp_only, whole_body)
         self.root = root
         self.expected_run = expected_run
         self.descriptor = root / f"{port}.json"
@@ -49,7 +62,7 @@ class Skydive:
     def bind(self):
         try:
             identity = json.loads(self.descriptor.read_bytes(), object_pairs_hook=unique)
-            if not isinstance(identity, dict) or identity.get("profile") != "sensor-only-v2":
+            if not isinstance(identity, dict) or identity.get("profile") != self.profile:
                 raise Blocked("unsupported_episode")
             if self.expected_run is not None and self.expected_run != identity["run"]:
                 raise Blocked("episode_changed")
@@ -104,7 +117,7 @@ class Skydive:
     async def state(self):
         raw = await self._request("state")
         try:
-            return State.read(raw)
+            return State.read(raw, dex3=self.condition is not None)
         except (ValueError, TypeError, KeyError):
             raise Blocked("sensor_unavailable") from None
 
@@ -138,7 +151,7 @@ class Skydive:
             cam: await self._request(
                 "photo", params={"episode": 1, "id": key, "camera": cam}, photo=True
             )
-            for cam in CAMERAS
+            for cam in self.camera_names
         }
 
     async def close(self):

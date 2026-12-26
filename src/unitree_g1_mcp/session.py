@@ -10,9 +10,19 @@ from dataclasses import dataclass
 import anyio
 from PIL import Image, ImageChops, ImageStat
 
+from . import dex3_study, grasp
 from .audit import Audit
 from .backend import Backend
-from .contracts import ALL_READS, CAMERAS, GUIDE, SHARED_GUIDE, TOOLS, WITH_EXPERIENCE, job
+from .contracts import (
+    ALL_READS,
+    CAMERAS,
+    GUIDE,
+    HEAD_ONLY,
+    SHARED_GUIDE,
+    TOOLS,
+    WITH_EXPERIENCE,
+    job,
+)
 from .experience import Experience
 from .observations import TASK_GUIDELINES, TASKS, Blocked, State, check_episode, history_row, images
 
@@ -42,7 +52,9 @@ def scene_changed(previous, current):
         with Image.open(io.BytesIO(blob)) as im:
             return im.convert("L").resize((64, 36))
 
-    for name in CAMERAS:
+    if not previous or previous.keys() != current.keys():
+        return True
+    for name in previous:
         delta = ImageChops.difference(thumbnail(previous[name]), thumbnail(current[name]))
         if ImageStat.Stat(delta).mean[0] > 12:
             return True
@@ -58,10 +70,25 @@ class Session:
         sensors_only=False,
         experience: Experience | None = None,
         action_notes=False,
+        condition=None,
+        grasp_only=False,
+        whole_body=False,
     ):
         self.experience = experience
         self.action_notes = action_notes
         registry = WITH_EXPERIENCE if experience else TOOLS
+        self.condition = condition
+        self.grasp_only = grasp_only
+        self.whole_body = whole_body
+        self.cameras = HEAD_ONLY if whole_body else CAMERAS
+        self.frozen_fixture = grasp_only and not whole_body
+        if (grasp_only or whole_body) and not condition:
+            raise ValueError("A hand interface is required")
+        if condition is not None:
+            if experience or action_notes:
+                raise ValueError("Unsupported Dex3 configuration")
+            registry = dex3_study.registry(condition, grasp_only=grasp_only, whole_body=whole_body)
+        self.registry = registry
         self.tools = [name for name in registry if not sensors_only or name in ALL_READS]
         self.backend = backend
         self.audit = audit
@@ -79,6 +106,8 @@ class Session:
 
     async def state(self) -> State:
         s = await self.backend.state()
+        if self.condition and s.scene != ("grasp" if self.grasp_only else "bottle"):
+            raise Blocked("unsupported_episode")
         if self.experience and self.experience.clip.scene != s.scene:
             raise Blocked("unsupported_episode")
         if self.scene is None:
@@ -102,6 +131,10 @@ class Session:
 
     async def capture(self, start, *, after=-1):
         self.ready(start)
+        if self.frozen_fixture:
+            # Waiting for the agent never advances this single-command fixture.
+            # Revalidate the same frame, generation, readings and wall-clock TTL.
+            after = -1
         # Fixed lower bound. A moving target here can starve the renderer.
         minimum = start.sensors.state_time_s
         try:
@@ -114,7 +147,7 @@ class Session:
                         if type(stamp) not in (int, float) or not math.isfinite(stamp):
                             raise ValueError()
                         if stamp >= minimum and stamp > after:
-                            views = images(data["images"])
+                            views = images(data["images"], self.cameras)
                             end = await self.state()
                             self.ready(end)
                             if (end.sequence, end.generation) != (start.sequence, start.generation):
@@ -228,7 +261,11 @@ class Session:
         fresh = await self.capture(state, after=old.stamp)
         before = fresh.state
         if (
-            self.interrupts != epoch
+            (
+                self.frozen_fixture
+                and (fresh.stamp != old.stamp or before.sensors != old.state.sensors)
+            )
+            or self.interrupts != epoch
             or time.monotonic() - old.delivered > TOKEN_LIFETIME
             or old.state.sensors.changed(before.sensors)
             or scene_changed(old.views, fresh.views)
@@ -236,7 +273,7 @@ class Session:
             raise Blocked("stale_observation")
         if before.recording.status != "recording" and name != "done":
             raise Blocked("recording_unavailable")
-        payload = job(name, args)
+        payload = args.job() if name == "set_hand" else job(name, args)
         receipt = dict(
             id=request_id,
             kind=name,
@@ -293,13 +330,18 @@ class Session:
                         None if end.result == "stopped" else end.heading_error_deg
                     ),
                 )
+        if name == "set_hand":
+            receipt["measured_deg"] = end.sensors.fingers_deg[args.side]
         if name == "grip":
             receipt["measured_gap_mm"] = getattr(end.sensors.gap_mm, args.side)
         if name == "move_arm":
             receipt["estimated_displacement_cm"] = end.estimated_displacement_cm
         self.audit.write("terminal", sequence=n, receipt=receipt)
-        if name == "done":
+        if name == "done" or (self.grasp_only and name == "set_hand" and end.ended):
             return await self.finish(end)
+        if self.grasp_only:
+            self.ended = True
+            return dict(ended=True, action=self.receipt), {}
         return await self.observe(end)
 
     async def history(self, args):
@@ -314,7 +356,7 @@ class Session:
             page = await self.backend.history(offset)
             check_episode(page)
             for raw in page["rows"]:
-                row = history_row(raw)
+                row = history_row(raw, dex3=bool(self.condition))
                 key = raw["id"]
                 if key not in self.handles:
                     self.handles[key] = token()
@@ -341,6 +383,28 @@ class Session:
         async with self.writer:
             if name == "get_task":
                 state = await self.state()
+                if self.condition:
+                    hand, views = dex3_study.instructions(self.condition)
+                    if self.grasp_only:
+                        guide = grasp.BALANCING_GUIDE if self.whole_body else grasp.GUIDE
+                        procedure = grasp.PROCEDURE
+                    else:
+                        guide = dex3_study.HEAD_GUIDE if self.whole_body else dex3_study.GUIDE
+                        procedure = (
+                            dex3_study.STANDING_PROCEDURE
+                            if self.whole_body
+                            else dex3_study.PROCEDURE
+                        )
+                    return dict(
+                        task=grasp.TASK if self.grasp_only else TASKS[state.scene],
+                        guide=guide,
+                        guide_version=4 if self.whole_body else 3,
+                        task_guidelines=procedure,
+                        actions=self.tools,
+                        ended=state.ended,
+                        hand=hand,
+                        source="hand_reference" if views else "task",
+                    ), views
                 return dict(
                     task=TASKS[state.scene],
                     task_guidelines=TASK_GUIDELINES[state.scene],
@@ -377,7 +441,7 @@ class Session:
                 if not (await self.state()).history_ok:
                     raise Blocked("history_unavailable")
                 key, row = self.rows[args.handle]
-                photos = images(await self.backend.photos(key))
+                photos = images(await self.backend.photos(key), self.cameras)
                 await self.state()
                 return dict(
                     **row, handle=args.handle, source="history", image_time_s=row["state_time_s"]

@@ -97,13 +97,20 @@ def interactive_command(args, tmp, env, prefix):
     return cmd
 
 
-def trial_command(args):
+def trial_command(args, *, condition=None, grasp_only=False, whole_body=False):
     """One explicitly authorized simulator trial. No change to the user's settings."""
     cmd = command(args, executable="/usr/bin/nc")
     workspace = Path(args[-1]).parent
     for field in ("sqlite_home", "log_dir"):
         cmd.extend(["-c", f"{field}=" + json.dumps(str(workspace / "profile"))])
-    for tool in sorted(TOOLS.keys() - READS):
+    motions = TOOLS.keys() - READS
+    if condition:
+        motions = (motions - {"grip", "neutral_pose"}) | {"set_hand"}
+    if whole_body:
+        motions -= {"walk", "turn"}
+    if grasp_only:
+        motions = {"set_hand", "stop"}
+    for tool in sorted(motions):
         cmd.extend(["-c", f'mcp_servers.{NAME}.tools.{tool}.approval_mode="approve"'])
     return cmd
 

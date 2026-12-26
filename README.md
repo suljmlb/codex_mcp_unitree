@@ -1,6 +1,14 @@
 # Unitree G1 MCP · simulation v0.4
 
-Codex controls a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head RGB camera and two wrist RGB cameras. The wrist cameras are part of the proposed build. Confirm the equipment and sensor access on your particular robot.
+**Going to the lab?** Switch to [`physical_benchmark`](https://github.com/suljmlb/codex_mcp_unitree/tree/physical_benchmark) and start with the [Linux Codex handoff](https://github.com/suljmlb/codex_mcp_unitree/blob/physical_benchmark/HANDOFF.md). That branch includes the Monday launcher, controller bundle, camera tests, scorecards and operator procedures.
+
+This branch contains the simulated Unitree G1, its Codex MCP server and the experiments used to design the physical benchmarks. The simulator has no hardware connection. The main components are [the MCP session](src/unitree_g1_mcp/session.py), [the simulator supervisor](scripts/supervise.py), [the low-level controller](scripts/system0.py) and [the offline tests](tests/). Run `uv sync --locked` and `uv run pytest -q` for the tests. Running the simulator also requires the external [Mac reference dependencies](#reference-dependencies). Historical links into `runs/` refer to local experiment data.
+
+**For the planned G1 with Dex3 and head RGB only**, use the [standing simulation and S0 results](docs/dex3-s0.md) and [deployment experiment plan](docs/dex3-deployment-experiments.md). Run `./simulate --hands dex3 --whole-body` for a local joint preview or `scripts/runtime scripts/dex3_s0.py` for the scripted dynamics checks. The `--whole-body` profile removes the wrist cameras and travel tools. Balance, sensing and recording continue while the planner is idle. These commands use simulation only.
+
+The historical default benchmark uses a simulated 29-joint Unitree G1 with two Dex1-1 grippers, a head RGB camera and two wrist RGB cameras. The planned physical setup has only the head camera.
+
+**For the older three-camera Dex3 preview**, run `./simulate --hands dex3`. Open the private observer link and press Return in the terminal to check the 14 finger joints. This [operator preview](docs/dex3.md) runs without a planner, scoring or a hardware connection. See the [grasp-only pilot](docs/dex3-grasp.md) and [Dex3 bottle experiments](docs/dex3-bottle-study.md). The benchmark and pilot instructions below apply to Dex1.
 
 **Both levels use simulated onboard measurements.** Codex can look at the three views, read joint angles and estimated jaw gaps, and check how far the robot thinks it has moved. System 0 runs SONIC-Gear Balance and Walk and controls the arms and grippers using encoders and an inertial measurement unit (IMU). Neither receives the actual object locations, robot pose, contacts, grasp status or score.
 
@@ -8,7 +16,9 @@ For example, a closing gripper can stop short. Codex sees the gap estimate and t
 
 [Operating guide](docs/agent.md) · [13 default tools and one optional read](docs/tools.json) · [Sensor assumptions and limits](docs/boundary.md) · [Test evidence](docs/verification.md)
 
-**New project agents should start with the [v0.4 developer handoff](docs/unitree-g1-mcp-handoff-2026-12-22.md).** It covers implementation, design decisions, blind trials, selected experience and the latest countertop carrying results. Keep it outside the acting session. The [earlier summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) document the historical v0.2 baseline.
+**The [Dex3 developer handoff](docs/dex3-codex-handoff-2026-12-22.md) describes the earlier three-camera experiments.** It covers the isolated grasp pilot, Mac permissions, scoring and prior evidence. Keep all developer handoffs outside the acting session.
+
+The [v0.4 developer handoff](docs/unitree-g1-mcp-handoff-2026-12-22.md) covers the Dex1 implementation, design decisions, blind trials, selected experience and countertop carrying results. The [earlier summary](docs/handoff-summary.md) and [engineering handoff](docs/unitree-g1-mcp-handoff-2026-12-19.md) document the historical v0.2 baseline.
 
 ## Run on this Mac
 
@@ -17,7 +27,7 @@ This checkout has a Python 3.11 environment. To rebuild it run `uv sync --locked
 In one terminal start a fresh episode.
 
 ```sh
-cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
+cd /path/to/codex_mcp_unitree
 ./simulate
 ```
 
@@ -28,7 +38,7 @@ Open the private observer link yourself to watch, view History and interrupt mov
 In another terminal start an acting session.
 
 ```sh
-cd /Users/sul_jmlb/Desktop/codex_mcp_unitree
+cd /path/to/codex_mcp_unitree
 ./pilot --act
 ```
 

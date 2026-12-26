@@ -9,3 +9,7 @@ runs/
 *.egg-info/
 dist/
 /experiences/
+.vision/
+G1-Image/
+.env
+.env.local

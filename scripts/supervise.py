@@ -4,16 +4,22 @@ import argparse
 import json
 import os
 import secrets
+import select
 import signal
+import sys
 import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from dex3 import Dex3Deck, Dex3TrialDeck, StandingDeck, StandingPreview
+from grasp_deck import BalancingGraspDeck, GraspDeck
 from sensor_deck import SensorDeck
 from skydive.server import WEB, handler
 
+from unitree_g1_mcp import grasp
+from unitree_g1_mcp.hand import CONDITIONS
 from unitree_g1_mcp.tasks import TASKS
 
 ROOT = Path(__file__).resolve().parents[1] / "runs"
@@ -32,6 +38,16 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
         three / "three-core.js",
     ]:
         files["/" + file.name] = file, "text/javascript"
+    dex3 = deck.hands == "dex3"
+    preview = dex3 and not getattr(deck, "condition", None)
+    allowed = {"arm", "jog", "travel", "hand", "done"} if dex3 else MOTIONS
+    if deck.whole_body:
+        allowed.discard("travel")
+    if isinstance(deck, GraspDeck):
+        allowed = {"hand"}
+    if dex3:
+        files["/"] = Path(__file__).with_name("dex3.html"), "text/html; charset=utf-8"
+        files["/dex3.js"] = Path(__file__).with_name("dex3.js"), "text/javascript"
 
     # All writers enter this critical section, including the operator's Stop.
     admission = threading.Lock()
@@ -44,7 +60,7 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
             self.send({}, status=403)
 
         def bridge(self):
-            return self.headers.get("Authorization") == "Bearer " + key
+            return not preview and self.headers.get("Authorization") == "Bearer " + key
 
         def observer(self):
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
@@ -75,6 +91,56 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
                 self.path = self.path.replace("/g1/", "/api/", 1)
             elif not self.observer():
                 return self.denied()
+            elif dex3:
+                if self.path == "/":
+                    page = files["/"][0].read_text()
+                    if not preview:
+                        page = page.replace("Stop check", "Stop")
+                        page = page.replace(
+                            "Press Return in the simulator terminal to test each joint in turn.",
+                            "Bottle trial · Observation and Stop only",
+                        )
+                        page = page.replace("Unscored · No planner connected", "Dex3 study")
+                    if deck.whole_body:
+                        page = "\n".join(
+                            line
+                            for line in page.splitlines()
+                            if 'id="left_wrist"' not in line and 'id="right_wrist"' not in line
+                        )
+                        page = page.replace(
+                            "Wrist mounts are provisional", "Head RGB only"
+                        ).replace(
+                            "grid-template-columns:1fr 1fr 1fr", "grid-template-columns:1fr 1fr"
+                        )
+                    if isinstance(deck, GraspDeck):
+                        page = page.replace("Bottle trial", "Grasp test").replace(
+                            "Dex3 study", "Dex3 grasp"
+                        )
+                    return self.send(page.encode(), files["/"][1])
+                if self.path == "/api/state":
+                    if not preview:
+                        return self.send(deck.read())
+                    with deck.lock:
+                        state = dict(
+                            **deck.state,
+                            checking=deck.action,
+                            result=deck.result,
+                            fault=bool(deck.fault),
+                            cameraError=bool(deck.camera_error),
+                            recording=deck.memory.movie.info(),
+                        )
+                    return self.send(state)
+                if self.path not in (
+                    "/",
+                    "/dex3.js",
+                    "/pose.js",
+                    "/three.js",
+                    "/three-core.js",
+                    "/api/geometry",
+                    "/api/cameras",
+                ):
+                    return self.denied()
+                return super().do_GET()
             elif self.path == "/":
                 # The HTTP guard enforces access. Make the observer UI match it.
                 page = (
@@ -121,7 +187,7 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
                         generation += 1
                     elif not (
                         trusted
-                        and job.get("type") in MOTIONS
+                        and job.get("type") in allowed
                         and (
                             max_motions is None
                             or deck.sequence < max_motions
@@ -145,6 +211,19 @@ def protected_handler(deck, port, key, viewer, max_motions=None):
     return Guard
 
 
+def preview_terminal(deck):
+    if sys.stdin.isatty():
+        print("Dex3 simulation only · Press Return here to check all 14 joints.", flush=True)
+        while not deck.shutdown.is_set():
+            if select.select([sys.stdin], [], [], 0.25)[0]:
+                line = sys.stdin.readline()
+                if not line:
+                    break
+                if not line.strip() and not deck.start_check():
+                    print("Joint check unavailable or already running.", flush=True)
+    deck.shutdown.wait()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8771)
@@ -154,19 +233,48 @@ def main():
         type=int,
         help="Optional limit for one trial. Stop and Done remain available.",
     )
-    parser.add_argument("--scene", choices=tuple(TASKS), default="bottle")
+    parser.add_argument("--scene", choices=(*TASKS, "grasp"), default="bottle")
+    parser.add_argument(
+        "--hands",
+        choices=("dex1", "dex3"),
+        default="dex1",
+        help="Dex1 benchmark (default) or Dex3 joint check. Add --dex3-condition for a study.",
+    )
     parser.add_argument(
         "--seed",
         type=int,
         help="Private development replay seed. Defaults to a fresh random layout.",
     )
+    parser.add_argument(
+        "--dex3-condition", choices=CONDITIONS, help="Enable the isolated Dex3 bottle study"
+    )
+    parser.add_argument(
+        "--whole-body",
+        action="store_true",
+        help="Continuous Dex3 balance with head RGB only and no navigation",
+    )
     opts = parser.parse_args()
+    if opts.whole_body and (opts.hands != "dex3" or opts.scene not in ("bottle", "grasp")):
+        parser.error("--whole-body requires --hands dex3 and the bottle or grasp scene")
     os.umask(0o077)
     port = opts.port
     if not 1024 <= port <= 65535:
         parser.error("Use a port in 1024..65535")
     if opts.max_motions is not None and opts.max_motions < 0:
         parser.error("Use a nonnegative motion limit")
+    if opts.scene == "grasp":
+        if not opts.dex3_condition or opts.max_motions not in (None, 1):
+            parser.error("A grasp trial requires --dex3-condition and one motion")
+        opts.max_motions = 1
+    if opts.dex3_condition and (
+        opts.hands != "dex3" or opts.scene not in ("bottle", "grasp") or opts.record_timing
+    ):
+        parser.error(
+            "Dex3 trials require --hands dex3 and the bottle or grasp scene without captions"
+        )
+    preview = opts.hands == "dex3" and not opts.dex3_condition
+    if preview and (opts.max_motions is not None or opts.record_timing):
+        parser.error("Motion budgets and caption timing are unavailable during the joint check")
     key, viewer = secrets.token_hex(32), secrets.token_hex(24)
     folder = ROOT / secrets.token_hex(16)
     descriptor = ROOT / f"{port}.json"
@@ -176,7 +284,16 @@ def main():
         (ROOT / "isolation-canary").write_text("private run storage")
         (folder / "benchmark.txt").write_text(opts.scene)
         print("Loading simulated G1 and SONIC-Gear…", flush=True)
-        deck = SensorDeck(folder, opts.seed)
+        if opts.dex3_condition:
+            trial = GraspDeck if opts.scene == "grasp" else Dex3TrialDeck
+            if opts.whole_body:
+                trial = BalancingGraspDeck if opts.scene == "grasp" else StandingDeck
+            deck = trial(folder, opts.seed, opts.dex3_condition)
+            profile = grasp.profile(opts.dex3_condition, opts.scene == "grasp", opts.whole_body)
+        else:
+            view = StandingPreview if opts.whole_body else Dex3Deck
+            deck = (view if preview else SensorDeck)(folder, opts.seed)
+            profile = "sensor-only-v2"
         if opts.record_timing:
             deck.timeline = {"moves": [], "frames": []}
         server.RequestHandlerClass = protected_handler(deck, port, key, viewer, opts.max_motions)
@@ -188,29 +305,38 @@ def main():
             thread.start()
         signal.signal(signal.SIGTERM, lambda *_: deck.shutdown.set())
         try:
-            tmp = folder / "connect.tmp"
-            tmp.write_text(
-                json.dumps({"key": key, "run": folder.name, "profile": "sensor-only-v2"})
-            )
-            tmp.replace(descriptor)
+            if not preview:
+                tmp = folder / "connect.tmp"
+                tmp.write_text(json.dumps({"key": key, "run": folder.name, "profile": profile}))
+                tmp.replace(descriptor)
             print(f"Observer + Stop only (private link) http://127.0.0.1:{port}/watch/{viewer}")
             print(f"Recording in {folder} · Control-C ends the run", flush=True)
-            deck.shutdown.wait()
+            if preview:
+                preview_terminal(deck)
+            else:
+                deck.shutdown.wait()
         except KeyboardInterrupt:
             deck.shutdown.set()
         finally:
-            descriptor.unlink(missing_ok=True)
+            if not preview:
+                descriptor.unlink(missing_ok=True)
             deck.shutdown.set()
             server.shutdown()
             for thread in threads:
                 thread.join()
             deck.sim.b.worker.close()
+            if opts.dex3_condition:
+                (folder / "metrics.json").write_text(json.dumps(deck.private_metrics()))
+            if opts.scene == "grasp":
+                (folder / "grasp-trace.json").write_text(
+                    json.dumps(deck.private_trace(), allow_nan=False)
+                )
             if opts.record_timing:
                 (folder / "timing.json").write_text(json.dumps(deck.timeline))
             (folder / "exit.json").write_text(
                 json.dumps(
                     {
-                        "declared": deck.memory.completion is not None,
+                        "declared": opts.scene != "grasp" and deck.memory.completion is not None,
                         "sequence": deck.sequence,
                         "recording": deck.memory.movie.status,
                         "fallen": deck.state["fallen"],

@@ -3,6 +3,7 @@
 import base64
 import json
 import queue
+import subprocess
 import threading
 import time
 from contextlib import suppress
@@ -10,22 +11,28 @@ from pathlib import Path
 
 import arm_feedback
 import cv2
+import imageio_ffmpeg
 import mujoco as mj
 import numpy as np
 import system0 as wire
 from g1_demo.mac.support import visual_option
 from plant import Plant, objective
-from skydive.episode import VIDEO_PERIOD, Episode, Movie
+from skydive.episode import VIDEO_PERIOD, Episode, Movie, movie_path
 from skydive.fixtures import BENCHMARKS
 from skydive.render import robot_geometry
 from skydive.server import Deck, Stopped
 from world import streams
 
+from unitree_g1_mcp import grasp
 from unitree_g1_mcp.tasks import TASKS
 
 # Register in this process before Episode selects a scene. Unknown keys fall back to bottle.
 BENCHMARKS["navigation"] = ("Bottle navigation", TASKS["navigation"])
+BENCHMARKS["grasp"] = ("Dex3 grasp", grasp.TASK)
 CAMERAS = {"head": "ego", "left_wrist": "left_wrist_rgb", "right_wrist": "right_wrist_rgb"}
+
+
+HEAD_CAMERA = {"head": "ego"}
 
 
 class Observer:
@@ -48,7 +55,7 @@ class Observer:
         height = float(b.estimate[3])
         d.qpos[root : root + 7] = [0, 0, height, *b.estimate[4:]]
         d.qpos[b.sensors.addr] = b.reading[:29]
-        d.qpos[b.sensors.hand_q] = b.reading[64:66, None]
+        d.qpos[b.sensors.hand_q] = b.reading[64:78] if b.sensors.dex3 else b.reading[64:66, None]
         mj.mj_kinematics(m, d)
         for geom in self.visuals:
             mj.mj_local2Global(
@@ -100,18 +107,98 @@ class GripMovie(Movie):
         return True
 
 
+class HeadMovie(Movie):
+    """Record idle balance, model waits and grasps at the usual video cadence."""
+
+    def moving(self, sample, executing, final):
+        if self.last and sample["time"] - self.last["time"] < VIDEO_PERIOD - 1e-6:
+            return False
+        self.last = sample
+        return True
+
+    def append(self, rgb, stamp):
+        # The legacy Movie composites three streams. Encode the head at native resolution.
+        if set(rgb) != {"head"}:
+            raise ValueError("Head RGB only")
+        if self.writer is None:
+            self.path = movie_path(self.base / "recordings", self.task, self.start)
+            self.writer = subprocess.Popen(
+                [
+                    imageio_ffmpeg.get_ffmpeg_exe(),
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-s",
+                    "640x360",
+                    "-r",
+                    str(1 / VIDEO_PERIOD),
+                    "-i",
+                    "-",
+                    "-an",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "18",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    str(self.path),
+                ],
+                stdin=subprocess.PIPE,
+                start_new_session=True,
+            )
+        self.writer.stdin.write(rgb["head"].tobytes())
+        self.frames += 1
+
+
 class SensorDeck(Deck):
     """Reuse event handling, pacing and episode storage, never the legacy robot controller."""
 
     timeline = None  # Optional operator log, separate from the camera and control channels.
+    hands = "dex1"
+    dex3_movie = Movie
+    whole_body = False
+    camera_delay = 0.065
+    noise_scale = 1.0
+
+    def prepare(self, robot):
+        """Optional setup before publishing the first sensor frame."""
 
     def __init__(self, storage, seed=None):
         self.memory = Episode(storage)
         seed, (layout, sensors, self.optics) = streams(seed)
-        (storage / "private.json").write_text(
-            json.dumps({"version": "0.2.0", "seed": seed, "scene": self.memory.benchmark})
-        )
-        self.sim = Observer(Plant(self.memory.benchmark, layout, sensors))
+        metadata = {"version": "0.2.0", "seed": seed, "scene": self.memory.benchmark}
+        if self.hands == "dex3":
+            if getattr(self, "condition", None):
+                metadata.update(hands="dex3", mode="study", condition=self.condition)
+            else:
+                metadata.update(hands="dex3", mode="unscored")
+                self.memory.task = "Dex3 joint check"
+        task = self.memory.benchmark
+        self.camera_map = HEAD_CAMERA if self.whole_body else CAMERAS
+        if self.whole_body:
+            metadata.update(
+                cameras=list(self.camera_map),
+                whole_body=True,
+                noise_scale=self.noise_scale,
+                camera_delay_s=self.camera_delay,
+            )
+            task = {"bottle": "standing", "grasp": "standing_grasp"}[task]
+        (storage / "private.json").write_text(json.dumps(metadata))
+        robot = Plant(task, layout, sensors, self.hands, noise_scale=self.noise_scale)
+        try:
+            self.prepare(robot)
+        except BaseException:
+            robot.worker.close()
+            raise
+        self.sim = Observer(robot)
         self.feedback_fk = None
         self.arm_feedback = (None, None)
         # Use the fixed calibration staged for the worker, never the scene model.
@@ -133,7 +220,8 @@ class SensorDeck(Deck):
         self.sim.b.on_step = self.tick
         self.publish()
         # One automatic recording per episode, finalized by Episode on Done or shutdown.
-        self.memory.movie = GripMovie(storage, self.memory.task)
+        movie = self.dex3_movie if self.hands == "dex3" else GripMovie
+        self.memory.movie = (HeadMovie if self.whole_body else movie)(storage, self.memory.task)
 
     def publish(self, final=False):
         state = self.sim.snapshot()
@@ -141,6 +229,14 @@ class SensorDeck(Deck):
         with self.lock:
             self.state, self.frame = state, frame
             if not self.camera_error and not self.shutdown.is_set():
+                if self.hands == "dex3":
+                    # Skydive's archive computes joint changes from angles and
+                    # assumes every entry in hands is a pair of sliding jaws.
+                    angles = dict(state["angles"])
+                    for side, hand in state["hands"].items():
+                        for name, angle in hand["angles_deg"].items():
+                            angles[f"{side}_hand_{name}"] = angle
+                    state = dict(state, angles=angles, hands={})
                 self.memory.sample(frame, state, self.action, final)
 
     def public_state(self, generation):
@@ -244,7 +340,9 @@ class SensorDeck(Deck):
             now = time.monotonic()
             frame = item.frame if item else self.frame
             if not item and (
-                frame is last or now < next_live or (self.rgb and now - self.viewer > 2)
+                frame is last
+                or now < next_live
+                or (not self.whole_body and self.rgb and now - self.viewer > 2)
             ):
                 continue
             last = frame
@@ -252,7 +350,7 @@ class SensorDeck(Deck):
             copy.qpos[:] = qpos
             mj.mj_forward(m, copy)
             views = {}
-            for key, camera in CAMERAS.items():
+            for key, camera in self.camera_map.items():
                 renderer.update_scene(copy, camera=camera, scene_option=options)
                 views[key] = expose(renderer.render(), self.optics)
             if item and item.movie:
@@ -262,7 +360,7 @@ class SensorDeck(Deck):
                         self.timeline["frames"].append(stamp)
                 except Exception:
                     item.movie.finish("Video encoder failed")
-            live = not self.rgb or now - self.viewer <= 2
+            live = self.whole_body or not self.rgb or now - self.viewer <= 2
             if not live and not (item and item.entry):
                 continue
             images = {}
@@ -271,8 +369,8 @@ class SensorDeck(Deck):
                 if not ok:
                     raise RuntimeError("JPEG encoding failed")
                 images[key] = data.tobytes()
-            # Minimum exposure-to-delivery delay. Keep all three on a single timestamp.
-            self.shutdown.wait(max(0.0, captured + 0.065 - time.monotonic()))
+            # Minimum exposure-to-delivery delay. All views share a timestamp.
+            self.shutdown.wait(max(0.0, captured + self.camera_delay - time.monotonic()))
             if item and item.entry:
                 try:
                     item.history.save(item.entry, images)
@@ -281,4 +379,8 @@ class SensorDeck(Deck):
             if live:
                 encoded = {k: base64.b64encode(v).decode("ascii") for k, v in images.items()}
                 self.rgb = json.dumps(dict(episode=episode, time=stamp, images=encoded)).encode()
+                self.camera_delivered(stamp, captured, images)
                 next_live = now + 0.095
+
+    def camera_delivered(self, stamp, captured, images):
+        """Optional operator instrumentation after the normal RGB path."""

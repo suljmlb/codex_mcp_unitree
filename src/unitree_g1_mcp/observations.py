@@ -11,6 +11,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from .contracts import CAMERAS, JOINTS, SIDES
+from .hand import JOINTS as FINGERS
 from .tasks import TASKS
 
 # Only local, reviewed package resources. Never construct a path from a tool or simulator input.
@@ -70,6 +71,49 @@ class Sensors(Reading):
         )
 
 
+class Dex3Sensors(Reading):
+    state_time_s: float = Field(ge=0)
+    angles_deg: dict[str, float]
+    fingers_deg: dict[str, dict[str, float]]
+    odometry: Odometry
+
+    @classmethod
+    def read(cls, raw, *, historical=False):
+        angles = raw["angles"]
+        names = {f"{s}_hand_{j}" for s in SIDES for j in FINGERS}
+        if set(angles) != (set(JOINTS) | (names if historical else set())):
+            raise Blocked("sensor_unavailable")
+        odo = raw["odometry"]
+        hands = {
+            s: {
+                j: angles[f"{s}_hand_{j}"] if historical else raw["hands"][s]["angles_deg"][j]
+                for j in FINGERS
+            }
+            for s in SIDES
+        }
+        return cls(
+            state_time_s=raw["time"],
+            angles_deg={j: angles[j] for j in JOINTS},
+            fingers_deg=hands,
+            odometry=Odometry(x_m=odo["x"], y_m=odo["y"], heading_deg=odo["heading"]),
+        )
+
+    def changed(self, other):
+        return (
+            any(abs(self.angles_deg[j] - other.angles_deg[j]) > 5 for j in JOINTS)
+            or any(
+                abs(self.fingers_deg[s][j] - other.fingers_deg[s][j]) > 5
+                for s in SIDES
+                for j in FINGERS
+            )
+            or math.hypot(
+                self.odometry.x_m - other.odometry.x_m, self.odometry.y_m - other.odometry.y_m
+            )
+            > 0.03
+            or abs(math.remainder(self.odometry.heading_deg - other.odometry.heading_deg, 360)) > 4
+        )
+
+
 class Recording(Reading):
     status: Literal["idle", "recording", "saving", "saved", "error", "empty"]
     frames: int = Field(ge=0)
@@ -79,8 +123,8 @@ class State(Reading):
     sequence: int = Field(ge=0)
     remaining_motions: int | None = Field(default=None, ge=0)
     generation: int = Field(ge=0)
-    scene: Literal[*TASKS]
-    sensors: Sensors
+    scene: Literal[*TASKS, "grasp"]
+    sensors: Sensors | Dex3Sensors
     busy: bool
     ended: bool
     last: str | None
@@ -93,11 +137,11 @@ class State(Reading):
     recording: Recording
 
     @classmethod
-    def read(cls, raw):
+    def read(cls, raw, *, dex3=False):
         check_episode(raw)
         if raw["fault"] != "" or raw["fallen"] is not False:
             raise Blocked("controller_unavailable")
-        if raw["benchmark"] not in TASKS:
+        if raw["benchmark"] not in TASKS and not (dex3 and raw["benchmark"] == "grasp"):
             raise Blocked("unsupported_episode")
         ended = raw["completion"] is not None
         if ended and raw["completion"]["declaredDone"] is not True:
@@ -116,7 +160,7 @@ class State(Reading):
             remaining_motions=raw.get("remainingMotions"),
             generation=raw["stopGeneration"],
             scene=raw["benchmark"],
-            sensors=Sensors.read(raw),
+            sensors=(Dex3Sensors if dex3 else Sensors).read(raw),
             busy=raw["busy"],
             ended=ended,
             last=raw["lastCommand"],
@@ -135,13 +179,13 @@ def check_episode(raw):
         raise Blocked("episode_changed")
 
 
-def images(data: dict) -> dict[str, bytes]:
+def images(data: dict, cameras=CAMERAS) -> dict[str, bytes]:
     """Re-encode decoded pixels, dropping metadata, trailers and unexpected channels."""
     try:
-        if set(data) != set(CAMERAS):
+        if set(data) != set(cameras):
             raise ValueError()
         result = {}
-        for key in CAMERAS:
+        for key in cameras:
             blob = data[key]
             if len(blob) > 1_400_000:
                 raise ValueError()
@@ -156,7 +200,7 @@ def images(data: dict) -> dict[str, bytes]:
                 out = io.BytesIO()
                 clean.save(out, format="JPEG", quality=94)
                 result[key] = out.getvalue()
-        if len(set(result.values())) != 3:
+        if len(set(result.values())) != len(cameras):
             raise ValueError()
         return result
     except Exception:
@@ -165,7 +209,7 @@ def images(data: dict) -> dict[str, bytes]:
 
 def historical_label(value):
     # Publish categories only. Never serve arbitrary action labels, notes or text.
-    if value in ("Neutral pose", "Balance"):
+    if value in ("Neutral pose", "Balance", "set_hand"):
         return value
     if re.fullmatch(r"(Close|Open) (left|right) gripper", value):
         return value
@@ -180,13 +224,20 @@ def historical_label(value):
     return "movement"
 
 
-def history_row(raw):
+def history_row(raw, *, dex3=False):
     check_episode(raw)
     if type(raw["id"]) is not int or raw["id"] < 1:
         raise Blocked("history_unavailable")
     changes = (*JOINTS, "left_gripper", "right_gripper", "position", "heading")
+    if dex3:
+        changes = (
+            *JOINTS,
+            *(f"{s}_hand_{j}" for s in SIDES for j in FINGERS),
+            "position",
+            "heading",
+        )
     return dict(
         action=historical_label(raw["action"]),
         changed=[j for j in changes if j in raw["changed"]],
-        **Sensors.read(raw, historical=True).model_dump(),
+        **(Dex3Sensors if dex3 else Sensors).read(raw, historical=True).model_dump(),
     )

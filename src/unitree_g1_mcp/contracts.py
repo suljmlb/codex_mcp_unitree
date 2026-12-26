@@ -7,6 +7,7 @@ from mcp import types
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 CAMERAS = ("head", "left_wrist", "right_wrist")
+HEAD_ONLY = ("head",)
 SIDES = ("left", "right")
 ARMS = tuple(
     f"{side}_{joint}"
@@ -223,12 +224,13 @@ ACTION_NOTE = TypeAdapter(
 )
 
 
-def catalog(*, experience=False, action_notes=False):
+def catalog(*, experience=False, action_notes=False, registry=None):
     result = []
-    registry = WITH_EXPERIENCE if experience else TOOLS
+    if registry is None:
+        registry = WITH_EXPERIENCE if experience else TOOLS
     for name, (schema, description) in registry.items():
         inputs = schema.model_json_schema()
-        if name in MOTIONS:
+        if name in MOTIONS or name == "set_hand":
             description += (
                 " Uses latest live ID once. Returns receipt and fresh views when available."
             )

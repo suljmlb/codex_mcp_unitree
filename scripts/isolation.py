@@ -11,6 +11,8 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from unitree_g1_mcp import grasp
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -60,7 +62,16 @@ def denied_checks(profile, port):
 
 
 @contextmanager
-def channel(port, *, sensors_only=False, experience=None, action_notes=False):
+def channel(
+    port,
+    *,
+    sensors_only=False,
+    experience=None,
+    action_notes=False,
+    condition=None,
+    grasp_only=False,
+    whole_body=False,
+):
     cli = shutil.which("codex")
     if not cli:
         raise RuntimeError("Codex CLI not found")
@@ -70,8 +81,8 @@ def channel(port, *, sensors_only=False, experience=None, action_notes=False):
         profile = actor_profile(folder, cli)
         denied_checks(profile, port)
         identity = json.loads((ROOT / "runs" / f"{port}.json").read_bytes())
-        if identity.get("profile") != "sensor-only-v2":
-            raise RuntimeError("Use the v0.2 simulator for this session")
+        if identity.get("profile") != grasp.profile(condition, grasp_only, whole_body):
+            raise RuntimeError("Simulator and requested sensor profile differ")
         # Bind before any interactive login delay. The trusted bridge alone
         # gets this pin and checks it on every HTTP request, including the first.
         bridge_env = dict(os.environ, G1_PRIVATE_RUN=identity["run"])
@@ -88,6 +99,12 @@ def channel(port, *, sensors_only=False, experience=None, action_notes=False):
                 env[key] = os.environ[key]
         prefix = ["/usr/bin/sandbox-exec", "-p", profile, cli]
         command = [sys.executable, "-m", "unitree_g1_mcp", "--sim-port", str(port)]
+        if condition:
+            command.extend(["--dex3-condition", condition])
+        if whole_body:
+            command.append("--whole-body")
+        if grasp_only:
+            command.append("--grasp-only")
         if sensors_only:
             command.append("--sensors-only")
         if action_notes:
