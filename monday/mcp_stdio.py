@@ -16,15 +16,18 @@ sys.path[:0] = [str(SOURCE), str(HERE)]
 
 async def serve(bridge, session_id, source, folder, ticket=None):
     from mcp.server.stdio import stdio_server
-    from mcp_link import Link
+    from mcp_link import Example, Link
 
     from unitree_g1_mcp.audit import Audit
     from unitree_g1_mcp.physical import PhysicalSession
     from unitree_g1_mcp.server import build
 
     audit = Audit(folder)
-    link = Link(bridge, session_id, source, ticket)
-    session = PhysicalSession(link, audit, "transfer" if ticket else "inspect")
+    if source == "simulation" and not ticket:
+        link = Example((HERE / "can-example.jpg").read_bytes())
+    else:
+        link = Link(bridge, session_id, source, ticket)
+    session = PhysicalSession(link, audit, link.kind)
     app = build(session)
     try:
         async with stdio_server() as (read, write):
@@ -89,7 +92,8 @@ def main():
         # if the client tries to restart the server in the same turn.
         (folder / "claimed").touch(exist_ok=False)
         # Keep Unix socket names short even under a long lab home directory.
-        os.chdir(BRIDGE)
+        if args.source != "simulation":
+            os.chdir(BRIDGE)
         asyncio.run(serve(BRIDGE, args.session, args.source, folder, args.ticket))
 
 

@@ -10,7 +10,7 @@ Keep the drive connected for local setup. The USB shortcut creates a private wor
 
 For **Codex walking and left-hand pick-and-place**, read [the two-trial guide](TASKS.md) before the lab. Choose **a → 3** for a disconnected rehearsal and **a → 5** or **a → 6** for local scene checks. Physical trials require an operator and the reviewed controller that the launcher prepares. [Print the green A4 sheet](G1-Green-A4.pdf).
 
-**Live Codex through MCP** is under **m**. Start with **m → 1** for the synthetic connection check. After **L → 2** and opening a camera, **m → 2 → c** sends one approved photo for inspection only. For the actual red can trial, follow [the operator procedure](TASKS.md). After teaching and a verified empty run, the operator selects `mcp` before you select **m → 3 → c**. This allows a single request and up to two head images. Human confirmations remain in the task terminal.
+**Live Codex through MCP** is under **m**. Start with **m → 1** for a local server check. After **L → 1** try **L → 9** for offline physics. Sign in via **L → 2** and use **m → 4** for live Codex on a simulated head photo. After opening a camera, **m → 2 → c** sends one approved photo for observation only. Follow [the operator procedure](TASKS.md) for physical use. The primary route generates arm poses using head RGB and simulation. The operator selects `plan`, verifies `dry`, then selects `mcp`. Respond to each of the two invitations with **m → 3 → c** on the camera menu. Keep the trained operator in control of movement and release.
 
 Choose the number that matches the lab. The menu stays open between tests. No package installation, network changes, image uploads, robot connections or movements happen just by opening it.
 

@@ -83,6 +83,8 @@ def build(dest, download=False):
         KIT / "mcp-linux.json",
         ARCHIVE,
         KIT / "G1-Green-A4.pdf",
+        KIT / "can-example.jpg",
+        KIT / "G1-Can-Guide.pdf",
         *sorted((KIT / "frames").glob("*.jpg")),
     ]
     check(len(list((KIT / "frames").glob("*.jpg"))) == 6, "Expected six replay images")
@@ -94,6 +96,7 @@ def build(dest, download=False):
         tmp = Path(scratch)
         arc = tmp / "G1-Monday.zip"
         with zipfile.ZipFile(arc, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.write(PROJECT / "scripts/system0.py", "G1-Monday/system0.py")
             for path in inputs:
                 check(not path.is_symlink(), f"Refusing to package symlink {path}")
                 base = PROJECT if package in path.parents else KIT

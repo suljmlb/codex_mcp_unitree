@@ -25,19 +25,26 @@ PROMPT = (
 )
 INSPECT = (
     "Inspection only. Report whether the red can is clearly left of an empty green "
-    "sheet and whether you would request the taught transfer or hold. Give a visible reason. "
+    "sheet and whether you would request a supervised transfer or hold. Give a visible reason. "
     "No motion is available."
 )
 TRANSFER = (
     "This is a real supervised stationary task. For a clear TRANSFER scene as specified "
-    "in get_task, call pick_and_place once to request the taught motion. Otherwise call "
+    "in get_task, call pick_and_place once to request the verified motion. Otherwise call "
     "hold once. Pass the observation_id and a short visible cue. Wait for the operator "
     "and controller receipt. Inspect any returned head image. Report decision, status, "
     "visible result and uncertainties briefly. A human must verify lift and placement."
 )
 
 
-def command(cli, python, feed, folder, ticket):
+PLAN = (
+    "Planning only. No motion. If the scene is clear, use plan_grasp once with the "
+    "observation_id, a short visible cue and your two normalized image points as "
+    "specified by get_task. Otherwise call hold. Report the receipt and stop."
+)
+
+
+def command(cli, python, feed, folder, ticket, kind="transfer"):
     args = [
         "-I",
         "-B",
@@ -67,22 +74,26 @@ def command(cli, python, feed, folder, ticket):
     for flag in (*FLAGS, "view_image", "goals"):
         cmd += ["--disable", flag]
     for key, value in dict(
-        command=python, args=args, required=True, startup_timeout_sec=20, tool_timeout_sec=115
+        command=python,
+        args=args,
+        required=True,
+        startup_timeout_sec=20,
+        tool_timeout_sec=230 if kind == "plan" else 115,
     ).items():
         cmd += [
             "-c",
             "mcp_servers.unitree-g1-lab." + key + "=" + json.dumps(value, ensure_ascii=False),
         ]
-    if ticket:
+    if ticket or kind == "plan":
         # exec cannot ask interactive questions. The camera user consents to
         # one proposal with c. The task terminal separately authorizes motion.
-        for tool in ("pick_and_place", "hold"):
+        for tool in ("plan_grasp" if kind == "plan" else "pick_and_place", "hold"):
             cmd += ["-c", f'mcp_servers.unitree-g1-lab.tools.{tool}.approval_mode="approve"']
     return cmd + [
         "--output-last-message",
         str(folder / "report.txt"),
         "--",
-        PROMPT + (TRANSFER if ticket else INSPECT),
+        PROMPT + (PLAN if kind == "plan" else TRANSFER if ticket else INSPECT),
     ]
 
 
@@ -118,6 +129,8 @@ def receipt(folder, transfer):
         len(actions) == 1, "Missing MCP receipt. Check the operator panel and logs. Do not retry."
     )
     action = actions[0]["action"]
+    if action["status"] in ("proposed", "planned"):
+        return "MCP " + action["status"] + " • " + action["id"] + " • No motion authorized."
     return (
         "MCP receipt "
         + action["status"]
@@ -142,7 +155,7 @@ def launch(cmd, feed, folder):
             try:
                 # Allow an in-flight supervised task to finish even if the
                 # model uses almost the full 180-second invitation window.
-                end = time.monotonic() + 300
+                end = time.monotonic() + 440
                 while proc.poll() is None:
                     check(
                         time.monotonic() < end, "Codex timed out. Check operator before continuing."
@@ -169,20 +182,29 @@ def trial(feed, python, transfer):
     check(cli, "Sign in with L then 2 first.")
     check(feed is not None, "Open the camera with 1 or use 2 for inspection on replay.")
     feed.capture()
+    kind = "inspect"
     ticket = None
     if transfer:
         check(feed.source in SOURCES, "Use a live SSH, raw ROS or local head camera.")
         try:
-            ticket = offer(feed.directory, feed.session)["ticket"]
+            info = offer(feed.directory, feed.session)
+            kind = info.get("kind", "transfer")
+            ticket = info["ticket"]
         except (FileNotFoundError, KeyError):
-            raise RuntimeError("Choose mcp in the trained operator's task panel first.") from None
-        print(
-            "Real G1. Allow Codex to call pick_and_place or hold once without another CLI prompt."
-        )
-        print("A separate operator at the task terminal must approve motion and release.")
-        bench.ask(
-            "If permitted, type c to share up to two head photos and allow this request", ("c",)
-        )
+            raise RuntimeError(
+                "Choose plan or mcp in the trained operator's task panel first."
+            ) from None
+        if kind == "plan":
+            print("Allow Codex to propose two image points for simulation or hold. No motion.")
+            bench.ask("If permitted, type c to share one head photo for planning", ("c",))
+        else:
+            print(
+                "Real G1. Allow Codex to call pick_and_place or hold once without another CLI prompt."
+            )
+            print("A separate operator at the task terminal must approve motion and release.")
+            bench.ask(
+                "If permitted, type c to share up to two head photos and allow this request", ("c",)
+            )
         offer(feed.directory, feed.session, ticket)
     else:
         bench.ask("If permitted, type c to share one head photo for inspection only", ("c",))
@@ -193,7 +215,7 @@ def trial(feed, python, transfer):
     feed.panel = "Codex MCP • waiting for observation and decision"
     if transfer:
         print("If interrupted, check the task terminal. The camera menu cannot stop the robot.")
-    code = launch(command(cli, python, feed, folder, ticket), feed, folder)
+    code = launch(command(cli, python, feed, folder, ticket, kind), feed, folder)
     preview(feed, folder)
     feed.panel = receipt(folder, transfer)
     print(feed.panel)
@@ -205,14 +227,56 @@ def trial(feed, python, transfer):
     print("Codex report •", "".join(c for c in safe if c.isprintable())[:1800])
 
 
+def rehearsal(python):
+    from types import SimpleNamespace
+
+    import laptop
+
+    cli = shutil.which("codex")
+    check(cli, "Sign in through L then 2")
+    laptop.prepared()
+    bench.ask(
+        "Type c to let Codex plan on one simulated photo and run the result in isolated Docker",
+        ("c",),
+    )
+    example = SimpleNamespace(
+        source="simulation", session=secrets.token_hex(16), selected=None, error=None
+    )
+    folder = ROOT / "runs/mcp" / secrets.token_hex(16)
+    folder.mkdir(parents=True, mode=0o700)
+    print("Simulation only • MCP audit", folder, flush=True)
+    code = launch(command(cli, python, example, folder, None, "plan"), example, folder)
+    check(code == 0, "Codex did not finish")
+    print(receipt(folder, True))
+    for e in events(folder):
+        if e["event"] == "response" and e["data"].get("action", {}).get("status") == "proposed":
+            action = e["data"]["action"]
+            request = next(
+                v
+                for v in events(folder)
+                if v["event"] == "request"
+                and v["tool"] == "plan_grasp"
+                and v["request_id"] == action["id"]
+            )
+            args = request["arguments"]
+            points = [args["can_xy"], args["paper_xy"]]
+            print("Codex selected", points, flush=True)
+            laptop.simulate(points)
+            return
+    print("No plan. Simulation skipped.")
+
+
 def menu(feed):
     print("  1  Check the MCP server offline with a synthetic head image")
     print("  2  Live Codex via MCP · inspect one head image only")
-    print("  3  Live Codex via MCP · supervised real red can transfer or hold")
-    key = bench.ask("MCP trial", ("1", "2", "3"))
+    print("  3  Live Codex via MCP · accept operator invitation to plan or transfer")
+    print("  4  Live Codex on a simulated head photo followed by isolated physics")
+    key = bench.ask("MCP trial", ("1", "2", "3", "4"))
     bench.clear_proposal(feed)
     python = runtime(bench.yes)
-    if key == "1":
+    if key == "4":
+        rehearsal(python)
+    elif key == "1":
         subprocess.run([python, "-I", "-B", str(SERVER), "--check"], timeout=45, check=True)
     else:
         trial(feed, python, key == "3")

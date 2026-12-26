@@ -153,11 +153,21 @@ class Transfer:
                     for name, i in zip(ACTIVE, self.index)
                 ]
             )
+            if profile.get("source") == "rgb-simulation":
+                # Low elbow stiffness plus the 40 ms interpolation horizon
+                # consumes most of the .105 rad following budget on lift.
+                elbow = self.index[3]
+                wrist = self.index[5]
+                if dest[elbow] < prior[elbow]:
+                    rate = 0.11 if phase in ("lift", "reach") else 0.18
+                    seconds = max(seconds, 1.5 * (prior[elbow] - dest[elbow]) / rate)
+                if dest[wrist] < prior[wrist]:
+                    seconds = max(seconds, 1.5 * (prior[wrist] - dest[wrist]) / 0.235)
             hold = 1.0 if phase in ("close", "release", "lower") else 0.42
             self.slices.append((phase, self.duration, seconds, hold, prior, dest))
             self.duration += seconds + hold
             prior = dest
-        check(self.duration < 44, "Path too long. Review the taught station.")
+        check(self.duration < 44, "Path too long. Check the station geometry.")
         self.contact = None
 
     def sample(self, t):
@@ -175,9 +185,26 @@ class Transfer:
     def grip(self, empty):
         # Compare independent empty closure against the supported grasp on opposing fingers.
         loaded = self.profile["poses"]["closed"]["measured"][7:]
-        empty = bounded(empty, 7)
         probes = []
-        for indices in (range(3), range(3, 7)):
+        simulated = self.profile.get("source") == "rgb-simulation"
+        if simulated:
+            reference = self.profile["validation"]["empty"]
+            self.late_empty = bounded(empty["lower"], 7)
+            empty = bounded(empty["close"], 7)
+            check(
+                distance(reference["closure_rad"], empty) < 0.04
+                and distance(reference["lower_rad"], self.late_empty) < 0.04,
+                "Empty hand differs from simulation. Do not lift.",
+            )
+            for i in (1, 3, 5):
+                check(
+                    abs(self.late_empty[i] - loaded[i]) >= 0.05
+                    and (self.late_empty[i] - loaded[i]) * (empty[i] - loaded[i]) > 0,
+                    "Cannot distinguish a loaded grip during lowering",
+                )
+        else:
+            empty = bounded(empty, 7)
+        for indices in ([1], [3], [5]) if simulated else (range(3), range(3, 7)):
             i = max(indices, key=lambda j: abs(loaded[j] - empty[j]))
             check(
                 abs(loaded[i] - empty[i]) >= 0.05,
@@ -186,9 +213,11 @@ class Transfer:
             probes.append(i)
         self.contact = (loaded, empty, probes)
 
-    def loaded(self, measured):
+    def loaded(self, measured, phase="close"):
         check(self.contact is not None, "Verify an empty closure first")
         loaded, empty, probes = self.contact
+        if phase in ("lower", "support") and self.profile.get("source") == "rgb-simulation":
+            empty = self.late_empty
         for i in probes:
             check(
                 abs(measured[i] - loaded[i]) < 0.18

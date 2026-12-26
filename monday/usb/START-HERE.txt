@@ -1,7 +1,8 @@
 MONDAY • UNITREE G1
 
 Before leaving, print G1-Monday/G1-Green-A4.pdf on A4 paper in color
-at 100%. Bring an empty red Coca-Cola can, tape and a tape measure.
+at 100%. Also print G1-Monday/G1-Can-Guide.pdf at actual size.
+Bring an empty red Coca-Cola can, tape and a tape measure.
 Copy this whole folder to a USB drive with at least 11 GB free.
 Print G1-Monday-Checklist.pdf if you want a paper scorecard.
 
@@ -22,6 +23,8 @@ USB drive connected during setup. There is no need to unzip first.
   L then 1    Check the laptop, load NVIDIA and test the controller
   L then 2    Sign in to Codex with internet access
   L then 3    Set up camera packages if missing
+  L then 9    Test the generated grasp in isolated physics after L then 1
+  m then 4    Live Codex and isolated physics on one simulated photo
   m then 1    Check MCP locally with a simulated photo
   a then 3    Rehearse both trials without the robot
   1           Connect the head color camera with the lab's help
@@ -33,10 +36,12 @@ USB drive connected during setup. There is no need to unzip first.
 
 For live Codex picking up the can, read HANDOFF.md and G1-Monday/TASKS.md.
 Use a commissioned G1 with both Dex3 hands and a trained operator.
-After check, teach and a verified dry run, the operator chooses mcp.
-In the camera menu choose m then 3. Type c only with permission to send
-up to two photos and let Codex request one transfer or hold. The operator
-approves motion and release separately. Use 6 then 5 to score the result.
+Follow TASKS.md. Run check, then park with the table out of the way.
+Set up and measure the station. For plan, use m then 3 then c for
+one photo. After a verified empty dry run and precise can replacement,
+select mcp and use m then 3 then c again for up to two photos. Only
+share images with permission. The operator approves motion and release
+separately. Use 6 then 5 to score the result. No pose teaching needed.
 
 Show G1-Monday/TASKS.md to the operator before testing. Real controller
 startup can cause immediate motion. Only the trained lab operator

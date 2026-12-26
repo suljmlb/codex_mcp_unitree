@@ -17,7 +17,7 @@ from transfer import Transfer, walk_reference
 from vision import check
 
 
-def real_interpolation(repo, clock):
+def real_interpolation(repo, clock, initial=None):
     key = "policy/interpolation_policy.py"
     data = (repo / "decoupled_wbc/control" / key).read_bytes()
     check(hashlib.sha256(data).hexdigest() == HASH[key], "Unrecognized interpolation source")
@@ -29,7 +29,9 @@ def real_interpolation(repo, clock):
         9.0,
         dict(
             navigate_cmd=np.zeros(3),
-            target_upper_body_pose=np.zeros(28),
+            target_upper_body_pose=np.zeros(28)
+            if initial is None
+            else np.array(initial, dtype=float),
             base_height_command=np.array([0.74]),
         ),
         1000.0,

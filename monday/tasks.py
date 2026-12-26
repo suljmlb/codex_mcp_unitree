@@ -14,7 +14,7 @@ from statistics import median
 from gear_ros import Gear, bounded, orientation
 from results import save
 from station import StationGear
-from task_guard import HAND, PROTOCOL
+from task_guard import HAND, PROTOCOL, ParkPath
 from task_vision import consume, features, match
 from transfer import Transfer, distance, teach, vector, walk_reference
 from vision import ROOT, check
@@ -119,7 +119,7 @@ def observe_grip(driver, path, state, phase, hold, kind, empty):
     if kind == "pick" and (
         (phase == "close" and hold >= 0.65) or phase in ("lift", "carry", "lower", "support")
     ):
-        path.loaded(q)
+        path.loaded(q, phase)
     if phase == "release" and hold > 0.6:
         check(
             distance(q, path.profile["poses"]["home"]["measured"][7:]) < 0.13, "Hand did not reopen"
@@ -140,7 +140,8 @@ def stream(
 ):
     """Only send current short-horizon targets. No model or network inference in this loop."""
     walking = kind in ("walk", "short")
-    moving_arm = kind in ("dry", "pick")
+    parking = kind in ("park", "unpark")
+    moving_arm = parking or kind in ("dry", "pick")
     check(walking or moving_arm or kind == "check", "Unknown task")
     check(moving_arm == (path is not None), "Unexpected transfer profile")
     if kind == "pick":
@@ -153,6 +154,7 @@ def stream(
     previous = ""
     frame = None
     empty = []
+    lower = []
     sent = False
     ack = False
     prev_stamp = None
@@ -211,7 +213,10 @@ def stream(
                     waiting = now
                     check(held <= 5.0, "Release not confirmed. Maintain support and recover.")
                     phase = "support"
-                observe_grip(driver, path, state, phase, hold, kind, empty)
+                if not parking:
+                    observe_grip(driver, path, state, phase, hold, kind, empty)
+                    if phase == "lower" and kind == "dry" and len(lower) < 10:
+                        lower.append(vector(driver, state["q"], HAND))
                 for n, j, goal in zip(driver.upper_names, driver.upper, target):
                     check(
                         abs(float(state["action"][j]) - goal) < 0.105,
@@ -221,11 +226,12 @@ def stream(
                         abs(float(state["q"][j]) - goal) < (0.48 if n in HAND else 0.15),
                         "Following error: " + n,
                     )
-                efforts = vector(driver, bounded(state["tau_est"], 43), HAND)
-                check(
-                    max(map(abs, efforts)) < path.profile["hand_effort_cap"],
-                    "Hand effort exceeded lab ceiling",
-                )
+                if not parking:
+                    efforts = vector(driver, bounded(state["tau_est"], 43), HAND)
+                    check(
+                        max(map(abs, efforts)) < path.profile["hand_effort_cap"],
+                        "Hand effort exceeded lab ceiling",
+                    )
             check(max(map(abs, g["applied"][1:])) < 0.001, "Unexpected lateral or yaw command")
             if not walking:
                 check(max(map(abs, g["applied"])) < 0.001, "Unexpected navigation")
@@ -280,7 +286,15 @@ def stream(
                 print("No abort delivery. Use the independent physical stop.", file=sys.stderr)
     if kind == "dry":
         check(len(empty) >= 5, "Insufficient empty grip data")
-        return [median(v) for v in zip(*empty)]
+        closed = [median(v) for v in zip(*empty)]
+        if path.profile.get("source") == "rgb-simulation":
+            check(
+                any(max(map(abs, row["effort"])) > 0 for row in log if row["phase"] == "close"),
+                "No finger effort response during empty closure",
+            )
+            check(len(lower) == 10, "Missing late grip data")
+            return dict(close=closed, lower=[median(v) for v in zip(*lower)])
+        return closed
 
 
 class Session:
@@ -294,12 +308,75 @@ class Session:
         self.empty = None
         self.cutoff = time.monotonic()
         self.aborted = False
+        self.parked = False
 
     def folder(self, kind):
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
         folder = self.root / (stamp + "-" + self.d.mode + "-" + kind)
         folder.mkdir(parents=True)
         return folder
+
+    def setup(self):
+        from can_arm import Planner, require_park
+        from can_validate import VENDOR
+        from can_vision import layout, locate
+
+        self.profile = self.empty = None
+        print(
+            "Fixed stance. Measure in mm from the ankle midpoint. Align long edge with ankle line."
+        )
+        print("Green A4 centre forward, left, table height, empty can diameter, height.")
+        print("Use actual measurements. Example 367 -40 760 66 122. Negative left means right.")
+        print("For the measured 367 -40 layout and a 66 x 122 can, enter just table height.")
+        values = input("Table height for that setup or all five measurements > ").split()
+        if len(values) == 1:
+            values = [367, -40, values[0], 66, 122]
+        check(len(values) == 5, "Need all five measurements")
+        bench = layout(*map(float, values))
+        cap = float(input("Lab-approved absolute left finger effort ceiling in Nm > "))
+        check(0 < cap <= 1.4, "Need lab limit")
+        idle(self.d)
+        data, state, _ = self.d.snapshot_task()
+        require_park(self.d, state)
+        scene = locate(data["head"][1][1], bench, Planner(VENDOR, self.d, state).camera)
+        print("Local estimate in mm forward and left", *[round(v * 1000) for v in scene["pick"]])
+        check(
+            input(
+                "Verify can centre to 3 mm with tape, clear sweep, empty undented can and page placement. Type verified > "
+            ).strip()
+            == "verified",
+            "Setup cancelled",
+        )
+        self.cutoff = time.monotonic()
+        return bench, cap
+
+    def plan(self, peer, setup):
+        from can_validate import VENDOR, propose, recheck
+
+        check("plan" in self.options(), "Need the camera pose")
+        self.profile = self.empty = None
+        d = self.d
+        folder = self.folder("plan")
+        peer.connected()
+        item, photo = consume(d, "plan", self.cutoff, self.used, proposal=peer.proposal)
+        (folder / "head.jpg").write_bytes(photo)
+        save(folder / "decision.json", dict(item, points=peer.points))
+        image = d.cv2.imdecode(d.np.frombuffer(photo, dtype=d.np.uint8), d.cv2.IMREAD_COLOR)
+        _, state, guard = d.snapshot_task()
+        check(guard["proof"] == self.proof and not guard["run"], "Controller changed")
+        profile = propose(VENDOR, d, state, image, *setup, peer.points, peer.connected)
+        profile["plan_id"] = item["id"]
+        data, guard, _ = idle(d)
+        check(guard["proof"] == self.proof, "Repeat heartbeat check")
+        recheck(d, profile, data["head"][1][1], True)
+        peer.connected()
+        save(folder / "profile.json", profile)
+        print("Simulated plan", profile["plan_id"], folder)
+        print(
+            "Review. Mark can centre and remove can using lab procedure. Keep the page and stance fixed."
+        )
+        self.profile = profile
+        self.cutoff = time.monotonic()
 
     def calibrate(self):
         self.empty = None
@@ -332,23 +409,33 @@ class Session:
             return []
         keys = ["check"]
         if self.proof:
-            keys += ["short"]
-            if self.d.with_hands:
-                keys += ["teach"]
-            if self.short:
-                keys += ["walk"]
+            if self.parked:
+                keys = ["unpark", "plan"]
+            else:
+                keys += ["short"]
+                if self.d.with_hands:
+                    keys += ["teach"]
+                    if self.d.mode == "real":
+                        keys += ["park"]
+                if self.short:
+                    keys += ["walk"]
             if self.profile:
                 keys += ["dry"]
             if self.empty is not None:
-                keys += ["pick"]
+                if not self.parked:
+                    keys += ["pick"]
                 if self.profile and self.d.with_hands and self.d.mode == "real":
                     keys += ["mcp"]
         return keys
 
     def attempt(self, kind, *, peer=None):
-        check(kind in self.options() and kind not in ("teach", "mcp"), "Prerequisite missing")
+        if not peer:
+            check(
+                kind in self.options() and kind not in ("teach", "plan", "mcp"),
+                "Prerequisite missing",
+            )
         if peer:
-            check(kind == "pick" and "mcp" in self.options(), "Requires real taught transfer")
+            check(kind == "pick" and "mcp" in self.options(), "Requires verified real transfer")
             peer.connected()
         proposal = peer.proposal if peer else None
         driver = self.d
@@ -366,7 +453,10 @@ class Session:
         save(folder / "trial.json", meta)
         try:
             data, g, baseline = idle(driver)
-            if kind in ("short", "walk", "check"):
+            parking = kind in ("park", "unpark")
+            if parking:
+                self.short = False
+            if parking or kind in ("short", "walk", "check"):
                 self.profile = self.empty = None
             if kind == "check":
                 self.proof = None
@@ -377,6 +467,32 @@ class Session:
             if kind != "check":
                 check(self.proof and self.proof == g["proof"], "Repeat heartbeat check")
             path = None
+            if parking:
+                path = ParkPath(kind, driver.upper_names, baseline)
+                _, state, _ = driver.snapshot_task()
+                check(
+                    max(
+                        abs(state["q"][driver.names.index(k)])
+                        for k in driver.upper_names
+                        if "_hand_" in k
+                    )
+                    < 0.105,
+                    "Require both hands open and unloaded",
+                )
+                for j, v in zip(driver.upper, path.end):
+                    check(driver.lo[j] <= v <= driver.hi[j], "Park joint outside limits")
+            generated = self.profile and self.profile.get("source") == "rgb-simulation"
+            if generated:
+                from can_validate import PROBES, recheck
+
+                check(
+                    self.parked
+                    and (kind == "dry" or peer)
+                    and set(self.profile["validation"]) == {"empty", *(k[0] for k in PROBES)},
+                    "Plan not validated",
+                )
+                recheck(driver, self.profile, data["head"][1][1], kind == "pick")
+                print("Plan", self.profile["plan_id"])
             if kind in ("pick", "dry"):
                 path = Transfer(driver, self.profile, baseline)
                 meta["profile"] = self.profile
@@ -394,6 +510,8 @@ class Session:
                 ref = features(img, task)
                 if kind == "pick":
                     match(ref, self.profile["fixture"])
+                    if generated:
+                        recheck(driver, self.profile, img, True)
                 match(features(data["head"][1][1], task), ref)
                 print("Codex MCP" if peer else "Codex", decision["label"], decision["cue"])
             check(
@@ -406,6 +524,8 @@ class Session:
             )
             print(
                 {
+                    "park": "Remove table. Clear both arm sweeps. Move to the fixed camera pose with empty hands.",
+                    "unpark": "Remove table. Clear both arm sweeps. Return to the default pose with empty hands.",
                     "check": "Zero navigation only. Deliberately allow the task heartbeat to expire.",
                     "short": "10 cm nominal forward command.",
                     "walk": "50 cm nominal forward command.",
@@ -425,7 +545,11 @@ class Session:
             if decision:
                 consume(driver, task, self.cutoff, self.used, decision, proposal=proposal)
                 match(features(data["head"][1][1], task), ref)
-            if path:
+            if generated:
+                recheck(driver, self.profile, data["head"][1][1], kind == "pick")
+            if parking:
+                path = ParkPath(kind, driver.upper_names, new)
+            elif path:
                 path = Transfer(driver, self.profile, new)
                 if kind == "pick":
                     path.grip(self.empty)
@@ -441,6 +565,14 @@ class Session:
             driver.disarm()
             idle(driver, seconds=0.7)
             meta["status"] = "command completed"
+            if parking:
+                self.parked = kind == "park"
+                if self.parked:
+                    print(
+                        "Camera pose reached. Lab operator must secure the robot before setting up the table."
+                    )
+            if generated and kind == "pick":
+                self.empty = self.profile = None
             if kind == "check":
                 self.proof = token
                 print(
@@ -510,10 +642,10 @@ def main():
                 try:
                     if key == "teach":
                         session.calibrate()
-                    elif key == "mcp":
+                    elif key in ("mcp", "plan"):
                         from mcp_link import receive
 
-                        receive(session)
+                        receive(session, session.setup() if key == "plan" else None)
                     else:
                         session.attempt(key)
                 except (RuntimeError, ValueError, OSError, KeyError) as exc:

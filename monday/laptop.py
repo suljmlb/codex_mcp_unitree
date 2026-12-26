@@ -141,6 +141,9 @@ def checked_tree():
         app.mkdir()
         for p in ROOT.glob("*.py"):
             shutil.copyfile(p, app / p.name)
+        if not (app / "system0.py").exists():
+            shutil.copyfile(ROOT.parent / "scripts/system0.py", app / "system0.py")
+        shutil.copyfile(ROOT / "can-example.jpg", app / "can-example.jpg")
         (app / "runs").mkdir()
         files = {
             p.relative_to(folder).as_posix(): checksum(p)
@@ -290,6 +293,8 @@ def inside():
         config.env_type == "sim" and not config.enable_onscreen and not config.with_hands,
         "Controller options do not match",
     )
+    import can_validate  # noqa: F401
+
     print("Controller imports, SDK, GPU, models, geometry and guard checks passed.")
 
 
@@ -428,6 +433,16 @@ def activate(directory):
     sys.path.insert(0, directory)
 
 
+def simulate(points=None):
+    tree, image = prepared()
+    args = ["/kit/can_benchmark.py"]
+    if points is not None:
+        from mcp_link import validate_points
+
+        args += ["--points", *(str(v) for pair in validate_points(points) for v in pair)]
+    subprocess.run(docker(tree, image, "check", args), check=True)
+
+
 def menu():
     from benchmarks import ask, yes
 
@@ -435,7 +450,8 @@ def menu():
     print("3  Set up camera packages                     4  Run laptop checks again")
     print("5  Open isolated simulator                    6  Open real controller · lab operator")
     print("7  Open task terminal for simulation          8  Open task terminal for real G1")
-    choice = ask("Laptop", tuple("12345678"))
+    print("9  Simulate the head RGB can transfer with the robot network disabled")
+    choice = ask("Laptop", tuple("123456789"))
     if choice == "1":
         prepare(
             lambda: yes("NVIDIA Docker image missing. With permission, download it now (10.3 GB)"),
@@ -466,6 +482,8 @@ def menu():
             enable_vision()
     elif choice == "4":
         status()
+    elif choice == "9":
+        simulate()
     else:
         open_panel("controller" if choice in "56" else "tasks", "real" if choice in "68" else "sim")
 

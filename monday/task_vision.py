@@ -9,7 +9,7 @@ import vision
 from targets import regions
 from vision import atomic, check
 
-INTENT = {"walk": "ADVANCE", "pick": "TRANSFER"}
+INTENT = {"plan": "PLAN", "walk": "ADVANCE", "pick": "TRANSFER"}
 INSTRUCTIONS = {
     "walk": """Look for exactly one solid green A4 sheet in portrait orientation OR one solid blue square on a vertical board near the horizontal center of the picture at the far end of a straight, visibly clear lane. Select ADVANCE only if the marker and lane are both clear. Any person, equipment, possible obstacle in the lane, occlusion, competing marker, missing floor view or doubt means HOLD.""",
     "pick": """Look for an upright red Coca-Cola beverage can on the table, clearly to the LEFT of a separate empty, flat green A4 sheet of paper in the image. Select TRANSFER only for that arrangement with the can and destination both visible. If the paper is occupied, the can is misplaced, anyone is near the workspace or there is uncertainty, select HOLD.""",
@@ -160,7 +160,7 @@ def consume(driver, task, cutoff, used, expected=None, *, proposal=None):
     else:
         item, photo = proposal
         check(
-            task == "pick"
+            task in ("pick", "plan")
             and driver.mode == "real"
             and item["epoch"] == driver.epoch
             and item["transport"] == "mcp",

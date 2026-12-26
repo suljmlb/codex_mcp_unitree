@@ -3,10 +3,18 @@
 import math
 import secrets
 
-PROTOCOL = "g1-field-v1"
+PROTOCOL = "g1-field-v2"
 ZERO = [0.0, 0.0, 0.0]
 TTL = 0.12
-TASKS = {"short": 3.6, "walk": 7.6, "dry": 52.0, "pick": 52.0, "check": 3.0}
+TASKS = {
+    "park": 7.0,
+    "unpark": 7.0,
+    "short": 3.6,
+    "walk": 7.6,
+    "dry": 52.0,
+    "pick": 52.0,
+    "check": 3.0,
+}
 ARM = tuple(
     "left_" + j + "_joint"
     for j in "shoulder_pitch shoulder_roll shoulder_yaw elbow wrist_roll wrist_pitch wrist_yaw".split()
@@ -16,6 +24,47 @@ HAND = tuple(
     for j in "thumb_0 thumb_1 thumb_2 index_0 index_1 middle_0 middle_1".split()
 )
 ACTIVE = ARM + HAND
+
+# A fixed, unloaded pose leaves the table in view. Never supplied by the model.
+PARK = {
+    name.replace("left_", side + "_"): value * sign
+    for side, signs in (("left", (1,) * 7), ("right", (1, -1, -1, 1, -1, 1, -1)))
+    for name, value, sign in zip(ARM, (0.55, 0.57, 0.42, -0.54, 0.0, -0.12, 0.0), signs)
+}
+
+
+REST_ARMS = {
+    name: (0.2 if name.startswith("left_") else -0.2) if "shoulder_roll" in name else 0.0
+    for name in PARK
+}
+
+
+class ParkPath:
+    """One fixed symmetric sweep. Finger commands stay unchanged."""
+
+    duration = 5.0
+
+    def __init__(self, kind, names, base):
+        require(
+            kind in ("park", "unpark")
+            and len(names) == len(set(names)) == 28
+            and PARK.keys() <= set(names),
+            "Invalid park task",
+        )
+        start, end = (REST_ARMS, PARK) if kind == "park" else (PARK, REST_ARMS)
+        require(
+            valid(base, 28)
+            and all(abs(v - start.get(n, 0.0)) < 0.008 for n, v in zip(names, base)),
+            "Require the expected starting reference and both hands open",
+        )
+        self.base = list(base)
+        self.end = [end.get(n, v) for n, v in zip(names, base)]
+        self.kind = kind
+
+    def sample(self, t):
+        u = min(1.0, max(0.0, (t - 0.5) / 4))
+        s = u * u * (3 - 2 * u)
+        return self.kind, [a + s * (b - a) for a, b in zip(self.base, self.end)], t - 4.5
 
 
 def require(ok, reason):
@@ -153,6 +202,9 @@ class Receiver:
                 self.base = [
                     float(v) for v in policy.upper_body_policy.last_action["target_upper_body_pose"]
                 ]
+                if self.kind in ("park", "unpark"):
+                    self.park = ParkPath(self.kind, self.names, self.base)
+                    self.begin_stamp = p["stamp"]
                 self.previous = self.base.copy()
                 self.goal = None
             require(
@@ -177,14 +229,26 @@ class Receiver:
             require(not finish or v == 0, "Missing stop")
             require(finish or abs(v - self.speed) <= 0.20 * elapsed + 0.008, "Speed step")
             goal = dict(navigate_cmd=[float(v), 0.0, 0.0], target_time=now + 0.04)
-            if self.kind in ("pick", "dry"):
+            if self.kind in ("pick", "dry", "park", "unpark"):
                 require(env.with_hands, "Both hands required")
                 upper = p["upper"]
                 require(valid(upper, 28), "Invalid upper body target")
+                parking = self.kind in ("park", "unpark")
+                if parking:
+                    t = p["stamp"] - self.begin_stamp
+                    prescribed = self.park.sample(t)[1]
+                    require(not finish or t >= 4.5, "Incomplete park")
+                    require(
+                        all(abs(x - y) < 0.001 for x, y in zip(prescribed, upper)),
+                        "Unexpected park pose",
+                    )
                 for i, (name, value) in enumerate(zip(self.names, upper)):
                     lo, hi = self.limits[i]
                     require(lo <= value <= hi, "Joint limit")
-                    require(name in ACTIVE or abs(value - self.base[i]) < 1e-6, "Unexpected joint")
+                    require(
+                        name in (PARK if parking else ACTIVE) or abs(value - self.base[i]) < 1e-6,
+                        "Unexpected joint",
+                    )
                     rate = 0.8 if name in HAND else 0.45
                     require(
                         abs(value - self.previous[i]) <= rate * elapsed + 0.012, "Joint target step"

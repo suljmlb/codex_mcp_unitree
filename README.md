@@ -9,9 +9,15 @@
 1. **Whole-body controller quality.** Measure balance, responsiveness, heading drift, straight-line travel and stopping. Compare requests with the controller's response and independently measured results.
 2. **Live Codex control from head RGB.** Test recognition, the choice to act or hold, and a supervised stationary pick-and-place. The original simulation uses a bottle. Monday's rig uses an empty red Coca-Cola can and a green A4 sheet. A different object requires new vision checks and calibration.
 
-**For the live Codex experiment, choose `m`.** The CLI starts the project's MCP server with a physical session. Codex sees a head RGB photo, then calls `hold` or requests one taught left-hand transfer with `pick_and_place`. The trained operator approves starting the movement and opening the fingers. When the controller acknowledges completion, Codex can inspect a second image. Score the real placement independently.
+**The primary route needs no arm or finger demonstration.** Codex sees one head photo and selects the can and a landing point over MCP. The laptop fits the A4 rectangle, estimates the can position and solves the arm motion for a predefined Dex3 side grasp. It checks each candidate in MuJoCo, including an empty run and six loaded variants, before offering a physical rehearsal. A separate live Codex request can then ask for one verified transfer or hold. A trained operator approves movement and release. A fresh head photo and independent scoring complete the trial.
 
-The local task program streams targets to NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here). Its Balance and Walk models handle the lower body. The upper-body controller follows poses taught on the actual rig. Unitree SDK2 carries commands over the wired link. The separate walking experiment and the older single-photo classifier remain under `a`.
+The local task program streams targets to NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here). Its Balance and Walk models handle the lower body. The upper-body controller follows the generated targets. Unitree SDK2 carries commands over the wired link. The separate walking experiment and older classifier are under **a**.
+
+[Watch the simulated transfer](output/g1-can/transfer.mp4) · [View the measured result](output/g1-can/report.json) · [Print the optional can guide](monday/G1-Can-Guide.pdf)
+
+In a held-out simulated scene the can lifted **54 mm**, landed **38 mm inside the green area** and stayed upright with the hand clear for three seconds. The side view is for evaluation only. Real G1 performance is unverified.
+
+[![Simulated G1 lifting the red can using a head RGB plan](output/g1-can/lift.jpg)](output/g1-can/transfer.mp4)
 
 ## Start on Linux
 
@@ -31,12 +37,15 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 |---|---|
 | `L → 1` | Prepare the reviewed controller build and test dependencies with robot networking disabled. |
 | `L → 2`, `L → 3` | Sign in to Codex on a trusted laptop, then add missing camera packages. Codex requests need internet. |
+| **L → 9** after **L → 1** | Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
+| **m → 4 → c** after **L → 1** and **L → 2** | With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
 | `m → 1` | Verify MCP with a synthetic image. The USB has the private x86-64 Linux Python runtime. A Git-only copy can download it with permission. |
 | `2`, then `4` | Open a synthetic replay. Select a current frame and a local color check to stay offline. |
 | `a → 3` | Rehearse both command paths with synthetic readings. |
 | `1`, then `t` | Choose the actual head feed with the lab and test continuity. |
 | `m → 2 → c` | Test live Codex through MCP with one approved photo. Only observation tools are exposed. |
-| Operator `mcp`, then `m → 3 → c` | Request one real supervised trial. Requires a commissioned controller, both Dex3 hands, approved teaching controls, a verified empty sweep and the [operator procedure](monday/TASKS.md). |
+| Operator `plan`, then `m → 3 → c` | After commissioning, `check`, `park` and measuring the setup, request one plan from live Codex. Requires both Dex3 hands and the [operator procedure](monday/TASKS.md). |
+| Operator `mcp`, then `m → 3 → c` | After a verified real empty sweep, request a separate supervised transfer using a fresh head photo. |
 | `3`, `a → 5`, `a → 6` | Score five object positions and check the walking and table layouts. |
 | `5`, `6`, `9` | Record measured walk and placement outcomes, then view scores. Use `6 → 5` for a placement linked to its MCP request ID. |
 

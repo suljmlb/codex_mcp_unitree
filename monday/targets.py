@@ -1,7 +1,7 @@
 """Shared OpenCV color tests. These cannot determine brand, depth or contact."""
 
 
-def regions(hsv, color, minimum):
+def mask(hsv, color):
     import cv2
     import numpy as np
 
@@ -19,7 +19,13 @@ def regions(hsv, color, minimum):
         mask = cv2.inRange(hsv, (96, 102, 65), (135, 255, 255))
     else:
         raise ValueError("Unknown target color")
-    raw = cv2.connectedComponentsWithStats(mask)[2][1:]
+    return mask
+
+
+def regions(hsv, color, minimum):
+    import cv2
+
+    raw = cv2.connectedComponentsWithStats(mask(hsv, color))[2][1:]
     return sorted(
         [(int(n), int(x), int(y), int(w), int(h)) for x, y, w, h, n in raw if n >= minimum],
         reverse=True,

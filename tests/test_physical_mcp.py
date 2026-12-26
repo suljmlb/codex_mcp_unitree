@@ -215,3 +215,65 @@ async def test_supervised_stdio(lab, status):
     else:
         assert status in lab.agent.receipt(audit, True)
     assert len(list(audit.glob("*.jpg"))) == (2 if status == "completed" else 1)
+
+
+async def test_no_robot_example(lab):
+    bridge = lab.link.Example((KIT / "can-example.jpg").read_bytes())
+    session = PhysicalSession(bridge, Audit(lab.root / "audit"), "plan")
+    assert session.tools == {"get_task", "observe", "hold", "plan_grasp"}
+    assert not data(await call(session, "get_task", {}))["motion_available"]
+    seen = await call(session, "observe", {})
+    assert base64.b64decode(seen.content[-1].data) == (KIT / "can-example.jpg").read_bytes()
+    args = dict(
+        observation_id=data(seen)["observation_id"],
+        cue="red can",
+        can_xy=[244, 560],
+        paper_xy=[510, 602],
+    )
+    assert (await call(session, "pick_and_place", args)).isError
+    for bad in [
+        dict(args, joint=1),
+        dict(args, can_xy=[0.5, 500]),
+        dict(args, paper_xy=[-1, 600]),
+        dict(args, can_xy=[1010, 200]),
+        dict(args, paper_xy=[10]),
+        dict(args, paper_xy=[True, 0]),
+    ]:
+        assert data(await call(session, "plan_grasp", bad))["error"] == "invalid_arguments"
+    assert data(await call(session, "plan_grasp", args))["action"]["status"] == "proposed"
+    assert data(await call(session, "plan_grasp", args))["error"] == "episode_ended"
+    assert not list(lab.root.glob("*.sock"))
+
+
+@pytest.mark.parametrize("decision", ["hold", "plan_grasp"])
+async def test_live_plan_is_disjoint_from_transfer(lab, decision):
+    with lab.link.invitation(lab.d, "plan") as (server, info):
+        server.settimeout(5)
+        lab.camera.accept(time.time_ns(), (KIT / "can-example.jpg").read_bytes())
+        link = lab.link.Link(lab.root, lab.d.session, "ssh", info["ticket"])
+        session = PhysicalSession(link, Audit(lab.root / "audit"), link.kind)
+        config = lab.agent.command(
+            "codex", sys.executable, lab.camera, lab.root, info["ticket"], link.kind
+        )
+        assert "plan_grasp.approval_mode" in " ".join(config)
+        assert "pick_and_place" not in " ".join(config)
+        assert data(await call(session, "get_task", {}))["mode"] == "plan"
+        seen = await call(session, "observe", {})
+        args = dict(observation_id=data(seen)["observation_id"], cue="red on left")
+        assert (await call(session, "pick_and_place", args)).isError
+        if decision == "plan_grasp":
+            args.update(can_xy=[245, 551], paper_xy=[510, 624])
+        pending = asyncio.create_task(call(session, decision, args))
+        conn, _ = await asyncio.to_thread(server.accept)
+        with conn:
+            peer = await asyncio.to_thread(lab.link.Peer, conn, info)
+            assert peer.hold == (decision == "hold")
+            if not peer.hold:
+                assert peer.points == [[245, 551], [510, 624]]
+                assert peer.proposal[0]["task"] == "plan"
+                with pytest.raises(RuntimeError):
+                    from task_vision import consume
+
+                    consume(lab.d, "pick", 0, set(), proposal=peer.proposal)
+            peer.reply("held" if peer.hold else "planned")
+        assert data(await pending)["action"]["status"] == ("held" if peer.hold else "planned")
