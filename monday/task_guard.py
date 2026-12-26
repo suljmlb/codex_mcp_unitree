@@ -1,0 +1,206 @@
+"""Controller-side check for bounded G1 trials. No network or motor I/O."""
+
+import math
+import secrets
+
+PROTOCOL = "g1-field-v1"
+ZERO = [0.0, 0.0, 0.0]
+TTL = 0.12
+TASKS = {"short": 3.6, "walk": 7.6, "dry": 52.0, "pick": 52.0, "check": 3.0}
+ARM = tuple(
+    "left_" + j + "_joint"
+    for j in "shoulder_pitch shoulder_roll shoulder_yaw elbow wrist_roll wrist_pitch wrist_yaw".split()
+)
+HAND = tuple(
+    "left_hand_" + j + "_joint"
+    for j in "thumb_0 thumb_1 thumb_2 index_0 index_1 middle_0 middle_1".split()
+)
+ACTIVE = ARM + HAND
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def valid(values, n):
+    return len(values) == n and all(math.isfinite(float(x)) for x in values)
+
+
+def reset_navigation(policy):
+    # Use the exact state variable read by the policy. Keep balance enabled.
+    lower = policy.lower_body_policy
+    lower.set_use_teleop_policy_cmd(False)
+    lower.cmd[:] = 0.0
+    policy.is_in_teleop_mode = False
+
+
+class Receiver:
+    def __init__(self, model, mode):
+        self.epoch = secrets.token_hex(16)
+        self.mode = mode
+        self.used = set()
+        self.run = None
+        self.seq = -1
+        self.done = None
+        self.proof = None
+        self.fault = None
+        self.indices = list(map(int, model.get_joint_group_indices("upper_body")))
+        self.names = [model.joint_names[i] for i in self.indices]
+        self.limits = [
+            (float(model.lower_joint_limits[i]), float(model.upper_joint_limits[i]))
+            for i in self.indices
+        ]
+        self.goal = None
+        self.last = 0
+        self.count = 0
+
+    def info(self, policy, env, now):
+        self.count += 1
+        return dict(
+            protocol=PROTOCOL,
+            epoch=self.epoch,
+            mode=self.mode,
+            seq=self.seq,
+            run=self.run,
+            done=self.done,
+            proof=self.proof,
+            fault=self.fault,
+            time=now,
+            frame=self.count,
+            ready=bool(env.safety_monitor.startup_complete and env.get_joint_safety_status()),
+            applied=[float(v) for v in policy.lower_body_policy.cmd],
+        )
+
+    def fail(self, why, now, policy):
+        if not self.fault:
+            self.fault = str(why) or "Malformed task packet"
+            print("G1 TASK STOP", self.fault, flush=True)
+        self.run = None
+        reset_navigation(policy)
+        # Hold the last interpolated upper reference. Do not open a loaded hand.
+        if self.goal is None:
+            self.goal = [
+                float(v) for v in policy.upper_body_policy.last_action["target_upper_body_pose"]
+            ]
+        return dict(target_upper_body_pose=self.goal.copy(), target_time=now + 0.02)
+
+    def step(self, packet, now, policy, env, obs):
+        guarded = isinstance(packet, dict) and "g1_task" in packet
+        if not self.run and not self.fault and not guarded:
+            return packet  # ordinary operator commissioning, prior to a task
+        try:
+            if self.fault:
+                return self.fail(self.fault, now, policy)
+            if self.run:
+                if now - self.last >= TTL and self.kind == "check" and packet is None:
+                    require(
+                        max(abs(x) for x in policy.lower_body_policy.cmd) < 0.001,
+                        "Unexpected navigation during zero check",
+                    )
+                    reset_navigation(policy)
+                    self.proof = self.run
+                    self.done = self.run
+                    self.run = None
+                    return dict(target_time=now + 0.02)
+                require(0 <= now - self.last < TTL, "Task heartbeat lost")
+            require(
+                env.get_joint_safety_status()
+                and env.safety_monitor.startup_complete
+                and policy.lower_body_policy.use_policy_action,
+                "Controller not ready",
+            )
+            require(valid(obs["q"], 43) and valid(obs["dq"], 43), "Bad robot state")
+            quat = obs["floating_base_pose"][3:]
+            require(
+                valid(quat, 4)
+                and 0.98 <= math.hypot(*quat) <= 1.02
+                and math.hypot(quat[1], quat[2]) / math.hypot(*quat) < math.sin(math.radians(6)),
+                "Base tilt",
+            )
+            if packet is None:
+                return None
+            require(guarded and set(packet) == {"g1_task"}, "Competing control input")
+            p = packet["g1_task"]
+            require(p["epoch"] == self.epoch and p["mode"] == self.mode, "Wrong controller")
+            require(-0.005 <= now - p["stamp"] <= 0.075, "Late task packet")
+            token = p["id"]
+            require(
+                type(token) is str and len(token) == 32 and type(p["seq"]) is int,
+                "Invalid sequence",
+            )
+            begin = p["op"] == "begin"
+            finish = p["op"] == "end"
+            require(p["op"] != "abort", "Task client requested abort")
+            require(begin or finish or p["op"] == "tick", "Invalid phase")
+            v = p["speed"]
+            require(type(v) in (int, float) and 0 <= v <= 0.100001, "Invalid speed")
+            if begin:
+                require(
+                    not self.run and token not in self.used and p["seq"] == 0 and not v,
+                    "Invalid start",
+                )
+                require(max(abs(x) for x in policy.lower_body_policy.cmd) < 0.001, "Already moving")
+                require(p["task"] in TASKS, "Unknown task")
+                self.kind = p["task"]
+                require(self.kind == "check" or self.proof, "Run the zero heartbeat check first")
+                self.run = token
+                self.used.add(token)
+                self.start = now
+                self.seq = -1
+                self.travel = 0.0
+                self.speed = 0.0
+                self.base = [
+                    float(v) for v in policy.upper_body_policy.last_action["target_upper_body_pose"]
+                ]
+                self.previous = self.base.copy()
+                self.goal = None
+            require(
+                token == self.run
+                and self.kind == p["task"]
+                and self.seq < p["seq"] <= self.seq + 5,
+                "Invalid run or sequence",
+            )
+            require(now - self.start < TASKS[self.kind], "Trial time exceeded")
+            elapsed = 0 if begin else now - self.last
+            if not begin:
+                require(p["stamp"] > self.stamp, "Reordered packet")
+                self.travel += self.speed * elapsed
+            self.stamp = p["stamp"]
+            if self.kind in ("short", "walk"):
+                require(
+                    self.travel <= (0.125 if self.kind == "short" else 0.525),
+                    "Reference travel exceeded",
+                )
+            else:
+                require(v == 0, "Task forbids walking")
+            require(not finish or v == 0, "Missing stop")
+            require(finish or abs(v - self.speed) <= 0.20 * elapsed + 0.008, "Speed step")
+            goal = dict(navigate_cmd=[float(v), 0.0, 0.0], target_time=now + 0.04)
+            if self.kind in ("pick", "dry"):
+                require(env.with_hands, "Both hands required")
+                upper = p["upper"]
+                require(valid(upper, 28), "Invalid upper body target")
+                for i, (name, value) in enumerate(zip(self.names, upper)):
+                    lo, hi = self.limits[i]
+                    require(lo <= value <= hi, "Joint limit")
+                    require(name in ACTIVE or abs(value - self.base[i]) < 1e-6, "Unexpected joint")
+                    rate = 0.8 if name in HAND else 0.45
+                    require(
+                        abs(value - self.previous[i]) <= rate * elapsed + 0.012, "Joint target step"
+                    )
+                self.previous = list(upper)
+                goal["target_upper_body_pose"] = self.previous.copy()
+            else:
+                require(p["upper"] is None, "No arm control in this trial")
+            self.seq = p["seq"]
+            self.speed = v
+            self.last = now
+            if finish:
+                self.done = self.run
+                self.run = None
+                reset_navigation(policy)
+                goal.pop("navigate_cmd")
+            return goal
+        except (TypeError, IndexError, KeyError, ValueError, OverflowError) as exc:
+            return self.fail(exc, now, policy)

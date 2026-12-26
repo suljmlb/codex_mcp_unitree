@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 · Head camera</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171a;color:#e8eeee;font:17px/1.5 system-ui,sans-serif}
+main{max-width:1220px;padding:4vw;margin:auto}header,footer{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+strong,small,kbd{font:600 14px ui-monospace,monospace;letter-spacing:.04em}
+strong{color:#89e2c6}h1{font-size:clamp(26px,4vw,48px);font-weight:500;letter-spacing:-.04em;margin:15px 0 28px}
+section{display:grid;grid-template-columns:1.75fr 1fr;gap:2vw}article{min-width:0}img,.well{display:block;width:100%;aspect-ratio:16/10;object-fit:contain;background:#081012;border-radius:12px}
+.well{display:grid;place-items:center;color:#a5b3b7}.well>*{grid-area:1/1}h2{font-weight:500;font-size:18px}p,footer{color:#a5b3b7}
+b{display:block;font-size:26px;color:#ffd296;margin-top:.5em}footer{border-top:1px solid #344144;margin-top:1.5em;padding-top:1.3em}
+kbd{background:#283439;padding:5px 9px;border-radius:5px;color:white}#status{color:#ffd296} [hidden]{display:none!important}
+@media(max-width:680px){section{grid-template-columns:auto}}
+</style>
+<main>
+<header><strong>UNITREE G1 &nbsp; / &nbsp; RGB</strong><small id="source">WAITING</small></header>
+<h1>Head camera</h1>
+<section>
+<article><h2 id="current">Current frame</h2><div class="well"><span id="empty">No fresh image</span><img id="live" alt="Head RGB" hidden></div>
+<p id="status" role="status">Connecting to preview…</p></article>
+<article><h2>Selected photo</h2><div class="well"><span>Choose a frame in the terminal</span><img id="photo" alt="Saved snapshot" hidden></div>
+<b id="answer"></b><p id="cue"></p></article>
+</section>
+<div id="panel" role="status" style="color:#89e2c6;white-space:pre-line"></div>
+<footer><span>In the camera terminal &nbsp; <kbd>Enter</kbd> Save &nbsp; <span id="ask"><kbd>c</kbd> Ask Codex &nbsp; </span><span id="options" hidden><kbd>4</kbd> One photo &nbsp; </span><kbd>q</kbd> Quit</span><small>VIEW ONLY · NO MOTOR CONTROLS</small></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+function show(id,b){el(id).hidden=!b;if(b)el(id).src='data:image/jpeg;base64,'+b}
+async function next(){
+ try{
+ const r=await fetch('./state',{cache:'no-store',signal:AbortSignal.timeout(1500)});
+ if(!r.ok)throw Error();const d=await r.json();
+ el('source').textContent=d.source==='replay'?'SIMULATION REPLAY · NO ROBOT':d.source.toUpperCase()+' · FRAME '+d.count;
+ el('current').textContent=d.source==='replay'?'Recorded simulation':'Current frame';
+ show('live',d.image);show('photo',d.selected);el('ask').hidden=!d.codex;el('options').hidden=!d.menu;
+ el('status').textContent=d.status;el('panel').textContent=d.panel||'';el('answer').textContent=d.answer?.label||'';
+ el('cue').textContent=d.answer?.cue||'';
+ }catch(e){show('live',null);el('source').textContent='DISCONNECTED';el('panel').textContent='';el('status').textContent='Camera session unavailable. Check the terminal.'}
+ setTimeout(next,300)
+}
+next()
+</script>
+</html>

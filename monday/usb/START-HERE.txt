@@ -1,0 +1,44 @@
+MONDAY • UNITREE G1
+
+Before leaving, print G1-Monday/G1-Green-A4.pdf on A4 paper in color
+at 100%. Bring an empty red Coca-Cola can, tape and a tape measure.
+Copy this whole folder to a USB drive with at least 11 GB free.
+Print G1-Monday-Checklist.pdf if you want a paper scorecard.
+
+For the controller, plan for about 50 GB free on the laptop's Docker
+disk. Ask the lab for x86-64 Linux, Python 3.9+, Docker with NVIDIA
+GPU access, a wired link to the G1 and access to its head color feed.
+The camera tests can run without the controller.
+
+At the lab, use a trusted Linux account. Open a terminal in this
+folder, beside START-HERE.txt. Run one command.
+
+    sh monday.sh
+
+The launcher opens without moving the robot. It creates a private
+working copy in your home folder and prints its location. Leave the
+USB drive connected during setup. There is no need to unzip first.
+
+  L then 1    Check the laptop, load NVIDIA and test the controller
+  L then 2    Sign in to Codex with internet access
+  L then 3    Set up camera packages if missing
+  a then 3    Rehearse both trials without the robot
+  1           Connect the head color camera with the lab's help
+  t           Test the live picture
+  a then 5    Check the green page taped upright on a board for walking
+  a then 6    Check the can left of the same page taped flat on a table
+  3           Test five object placements without any motion
+
+Show G1-Monday/TASKS.md to the operator before testing. Real controller
+startup can cause immediate motion. Only the trained lab operator
+should proceed with physical support, a tested independent stop and
+permission. Neither trial has been validated on hardware.
+
+Keep the controller terminal under operator supervision. The camera
+menu cannot stop the controller. Exit the main menu with q and sign
+out in the browser. Logs and photos stay in the working copy.
+
+To reopen the same session folder, use sh monday.sh inside the local
+working copy. If the USB shortcut cannot run, copy the G1-Monday and
+G1-Image folders side by side to a writable laptop folder. Then run
+sh monday.sh inside the local G1-Monday folder.

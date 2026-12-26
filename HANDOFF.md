@@ -1,0 +1,201 @@
+# Linux Codex handoff · Unitree G1 · Monday 28 December 2026
+
+You are the engineering agent helping the operator at a rare lab session. First find the working copy in use, inventory the laptop without connecting to the robot, and give the team a short readiness report. Then help them get the strongest independently measurable result the available equipment supports. Keep the camera session open between trials. Save partial results if a later stage is blocked.
+
+**Repository** — [suljmlb/codex_mcp_unitree on physical_benchmark](https://github.com/suljmlb/codex_mcp_unitree/tree/physical_benchmark). This document can travel by itself. If it is all you have, clone the branch below. If someone already started the USB launcher, use its printed working directory. Do not start a second session on the same robot.
+
+**Operator boundary** — You can inspect code, run offline diagnostics, explain problems, prepare changes on a disconnected copy and analyze logs. A trained person at the G1 owns the physical support, clear area, independent stop, robot mode, activation, hand calibration, control authority and recovery. Never enter operator confirmation phrases for them. Never start real control as a diagnostic, drive through raw motor topics, or retry an uncertain movement. Starting the real controller alone can release an existing mode and move the fingers. Closing a terminal, losing a network link or requesting a software stop does not guarantee a physical stop.
+
+## What we want to learn
+
+| Question | Evidence to collect |
+|---|---|
+| How well does System 0 perform whole-body control? | Quiet stance and balance during planner delays, sensor gaps, commanded versus applied speed, measured travel, lateral drift, yaw, tilt, actual stopping, intervention and repeatability. |
+| Can live Codex use the head RGB camera to choose an appropriate action? | First-answer accuracy, abstentions, false positives on the absent object, decision latency, expiry and whether action requests match the current scene. |
+| Can the Codex MCP/harness approach make the robot complete a task such as picking up and placing a bottle? | Separate visual decision, authorized command, observed lift, retention, release and final state. State exactly which interface ran and what a human supplied. |
+
+**Object choice.** Bottle pick-and-place is the original research target. The current physical benchmark uses an empty, dry, undented red Coca-Cola can and one matte green A4 sheet, as requested for Monday. The can starts upright to the left of the page in the image. The historical simulations used different hands, fixtures and objects. Never apply their joint values to hardware. If a bottle is the only object available, label it as a separate experiment. Before any bottle trial, adapt the prompts and image checks in `vision.py`, `task_vision.py`, `targets.py` and `benchmarks.py`, add positive, absent and ambiguous test images, review the new size, mass and grasp with the operator, and redo teaching and empty verification. A bottle does not qualify as a successful can trial.
+
+**Current capability.** The live physical path uses the Codex CLI to select one of two fixed tasks or hold. A human authorizes each trial. The local controller handles timing. The physical system has no free-form reach planner, obstacle avoidance, depth sensing or autonomous grasp discovery. It cannot walk up to an arbitrary object and then autonomously grasp it. The walk and stationary transfer are independent experiments. The original stdio MCP server uses a simulation backend. A successful CLI-driven hardware trial establishes supervised harness control. Literal MCP-to-hardware control remains a separate integration goal.
+
+## Choose one working folder
+
+**From Git**, use a writable local disk on the Linux laptop. Open a terminal as a normal user.
+
+```sh
+git clone --single-branch --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
+cd codex_mcp_unitree
+git status --short --branch
+git rev-parse HEAD
+sh monday.sh --check
+```
+
+If the Git checkout is already present, check the branch and local changes before doing anything. If the checkout has local work or runs, use a separate fresh checkout if needed. Avoid resetting or cleaning it. The root launcher delegates to `monday/monday.sh`.
+
+**From USB**, run `sh monday.sh` beside `START-HERE.txt` on the transfer drive. It checks the ZIP and prints the private local `~/G1-lab-…/G1-Monday` folder. That local folder contains `laptop.py`, `TASKS.md` and the other active files. Reopen the local copy for later work. Starting from the drive again creates a different working copy. The adjacent `G1-Image` link points to the USB cache. Leave it connected for setup.
+
+**Git with the USB cache** is also supported. In the checkout root, if `G1-Image` is absent, replace the example path with the actual mounted directory. The name must be exact. Leave any existing cache untouched.
+
+```sh
+ln -s "/media/USER/DRIVE/G1-Image" G1-Image
+sh monday.sh --check
+```
+
+**For the commands below, work in the directory containing `laptop.py`.** This is `monday/` for Git or the printed local `G1-Monday/` for USB. All logs are under its `runs/`. There is no need for the private Mac simulator, zsh, Conda, a globally installed SDK, or a Git LFS checkout for this path.
+
+## First ten minutes
+
+1. Ask the operator to identify the G1 revision, 29-joint body, hands, available controller, head color feed and approved network adapter. Confirm who owns the stop and what recovery looks like. Check whether uploading individual photos to Codex is permitted. Never collect passwords or sign in on an untrusted laptop.
+2. Run the passive checks below. Collect the Python version and architecture, free space on the Docker disk, GPU and driver, Docker access, actual network interface names and the printed check results. Keep local addresses and preview URLs out of public logs.
+3. If the laptop cannot run this controller, immediately use the camera benchmark or score a lab-operated trial. Avoid spending the session reconfiguring a shared machine. If there is no internet, capture labeled photos locally and use the color baseline. If there's no camera, try the synthetic rehearsal and measure a lab-run walk.
+4. Keep the operator's existing working setup intact. Do not install drivers, restart Docker, change IP addresses, kill an existing controller or take over the camera without the site's agreement.
+
+```sh
+pwd
+uname -m
+python3 --version
+df -h .
+sh monday.sh --check
+python3 -B g1.py doctor
+python3 -B -m unittest -q
+```
+
+The tests use synthetic inputs and mocks. Report skips explicitly. The menu runs with Python 3.9+. For the portable controller use local x86-64 Linux. NVIDIA recommends Ubuntu 22.04, an NVIDIA GPU with driver, Docker Engine and NVIDIA Container Toolkit. Docker must work for the normal account with a local Unix socket and GPU access. Budget about 50 GB on the Docker disk including import overhead. Useful individual checks when installed are `nvidia-smi -L`, `docker info`, `ip -br -4 addr` and `df -h`. These commands cannot establish safe control.
+
+## Prepare and rehearse
+
+From the active kit folder run `sh monday.sh`. Use **L** from the main menu each time to return to laptop setup. Use **q** at a submenu to go back. The opening screen is passive.
+
+| Selection | Meaning and expected result |
+|---|---|
+| **L → 1** | Reuse the pinned Docker image, import the local cache after full verification, or offer an online pull. Verify the small runtime ZIP. Build a separate patched source tree. Test GPU access, imports, the SDK path, both models, 43 actuators, guarded timeouts and option parsing with robot networking disabled. Read the printed `REVIEW.diff` and `decoupled_wbc/control/task_guard.py` with the operator. |
+| **L → 2** | Set up the Linux Codex CLI if missing and sign in for this menu session. The menu creates a temporary `CODEX_HOME` separate from this engineering agent. A login in another shell may be invisible. Quit the main menu normally and sign out in the browser on the borrowed machine. |
+| **L → 3** | If needed, add local OpenCV and NumPy. USB wheels cover Linux x86-64 CPython 3.10, 3.11 and 3.12. The online fallback uses a local virtual environment. Host diagnostics can say ROS or SDK2 is missing while the prepared container has them. |
+| **2**, then **4** | Replay six simulated views. For one current frame choose local color first. Codex requires specific permission to send one image. This replay cannot authorize motion. |
+| **a → 3** | Run the accelerated command rehearsal, including simulated tracking, grip and release feedback. It exercises the software without a robot or a real dynamics loop. |
+| **L → 5**, then **L → 7** | Start the isolated headless NVIDIA simulator and its task terminal. Leave the replay open for the zero check. Have the operator use NVIDIA's normal simulation activation procedure. Verify interruption, signal loss and recovery in isolation. Close both simulation panels before hardware use. |
+
+A supported desktop opens separate panels. Otherwise the launcher prints the command to run in another terminal. Keep the camera process in the first terminal. Simulated controller networking is isolated. Never connect that simulator to a robot. The replay pictures are independent of simulator motion. A replay can supply the zero check but cannot authorize `short`, `walk` or `pick`. The disconnected rehearsal covers those command sequences separately. No bundled test proves physical safety.
+
+Useful isolated checks, with the optional packages available in the invoking interpreter, include
+
+```sh
+python3 -B rehearse_tasks.py
+python3 -B field.py demo runs/synthetic
+python3 -B field.py ledger runs/synthetic
+# Only if the adjacent G1-Image cache is present. Reads about 10 GB.
+python3 -B offline_image.py
+```
+
+After L → 1, the prepared source is in `runs/laptop/<signature-prefix>/`. The first 16 characters of the `signature` in `runs/laptop/ready.json` identify it. The original tree is kept alongside the reviewed tree. With NumPy, SciPy and OpenCV available, run `python3 -B guard_check.py runs/laptop/<signature-prefix>/original` with the actual folder name. This isolates NVIDIA policy selection and interpolation and substitutes timing and inference. Source or image changes require preparation and review again.
+
+## Connect the head camera once
+
+The only visual input is head color. Balance and tracking still require encoders and inertial readings. Keep people and private material out of photos. Get the operator's actual head device, stream and login. Keep the wired robot network isolated and maintain separate internet connectivity for Codex if approved. NVIDIA gives `192.168.123.222/24` as a host example and Unitree commonly uses `192.168.123.164` for PC2. Confirm addresses and prevent conflicts with the lab. The launcher does not configure the network.
+
+| Main menu | Use when | Motion eligibility |
+|---|---|---|
+| **1 → 1** | SSH login to the G1 development computer. Verify the host fingerprint with the lab. The laptop sends a temporary Python reader over SSH. PC2 needs Python 3, OpenCV, camera permission and either a known color video device or the RealSense library for the D435 fallback. Enter credentials only at SSH's own prompt. | Eligible after validation |
+| **1 → 3** | ROS 2 raw RGB8 or BGR8 topic. Source the lab's ROS environment before opening the menu. The host needs rclpy, sensor_msgs, NumPy and OpenCV. Select the actual head topic and confirm a single publisher. | Eligible after validation |
+| **1 → 5** | Head camera directly connected to the laptop. Inspect the video device names. Verify visually that it is the head color feed. | Eligible after validation |
+| **1 → 2**, **1 → 4**, **4** | Existing TeleImager, compressed ROS, or a saved JPEG. Respect the service that owns the device. | Observation only for these sources |
+| **2** | Six simulated JPEGs. | Replay only |
+
+Press **t** to measure fresh frames and longest observed gap for three seconds. Verify a live, unmirrored view, synchronized wall clocks and the actual camera-to-table view. SSH and USB stamp frames when the reader obtains them. They do not prove sensor exposure time. A changed image must keep arriving. Hardware checks reject a frame more than 0.5 s old or over 0.1 s in the future. Check clocks, buffering and the stream if that fails. Do not disable freshness checks. **Enter** saves locally, **x** closes a feed. The local browser preview is view-only.
+
+### Test recognition without any motion
+
+With the operator keeping the robot stationary, place the can relative to the green paper in this order as seen in the image. **Right, left, absent, left, right.** Keep the page visible. Use **3**, then the desired method. Method 1 asks Codex, 2 runs local color detection, 3 saves a labeled set for later. Each approved Codex photo requires **c**. Saved sets can be rescored through **3**. A wrong label, uncertainty or failed request is a miss. Report the first five answers, correct count, false positives on absence, latency and camera continuity. The color baseline does not verify the brand.
+
+Use **a → 5** for a local walking layout check and **a → 6** for the can and paper. No movement is sent. With sharing permission, **a → 1 → c** or **a → 2 → c** asks for a single walk or transfer decision. A live positive proposal can become actionable in the matching operator session. For perception-only work leave the task terminal closed. A model refusal or HOLD must never be turned into an action.
+
+## Physical operator sequence
+
+Read `TASKS.md` in the active kit and review the staged changes before any physical trial. The operator must approve the exact body and hand variant, joint directions and limits, recovery method, physical support, clear work area, dedicated wired interface, independent tested stop and exclusive control of one robot. Verify reliable balance, actual stopping and loss handling under site procedures. Never deliberately disconnect a moving robot. If these checks cannot be completed, continue with observation and measurements.
+
+1. **Keep three roles distinct.** The main menu owns the camera and Codex session. The controller panel runs WBC. The task panel sends bounded requests to that controller. Keep all three in the same working copy. Avoid a second goal publisher, keyboard driving or another controller during a trial.
+2. **Controller panel, L → 6.** The lab operator selects the confirmed wired adapter and either `body` for hands-disabled walking or `dex3` for both hands. A six-second subscriber check reads body state, the second IMU and enabled hands. Packet counts cannot identify the robot or validate safe commissioning. Stop before the separate startup confirmation unless the operator is prepared for immediate movement. NVIDIA's real startup can release an existing control mode and calibrate fingers. Let the operator commission balance under support.
+3. **Task panel, L → 8.** With a fresh eligible camera and stable controller, verify printed mode, hands and identity. The operator follows the prompts and runs `check` first. A zero-navigation command deliberately expires. Verify the response and idle stance. This proves only that the receiving software acknowledged expiration at zero. It does not measure physical stopping.
+4. **One decision at a time.** After the preceding trial finishes, request a fresh Codex photo in the camera menu, inspect the selected and live views and obtain human confirmation at the task terminal. Each positive decision is tied to a camera session, capture timestamp, digest, trial type and one-use ID. It expires 25 s from capture, including model and review time. Failed, changed or expired choices require a new reviewed observation. Never rush operator review to beat the timer.
+
+### A. Measure straight walking
+
+Tape the A4 sheet upright in portrait orientation on a board centered beyond the clear lane and the stopping area. Keep the floor visible. Show exactly one target. A solid blue square is a supported alternative. No blue marker is needed when using green. The visual check monitors loss, color change and lateral drift. It cannot measure distance, steer or see every obstacle.
+
+- Mark starting foot positions. Run **a → 5** and check the lane. Ask with **a → 1 → c**. On ADVANCE the operator can choose `short` for a nominal 10 cm. Measure the actual stopping point and heading. Verify physical stop and stance before proceeding.
+- Only after that verification, request another fresh ADVANCE for `walk`, a nominal 50 cm. Both are straight velocity profiles capped at 0.10 m/s. The distances are integrals of requested speed. They do not represent measured travel.
+- Use the midpoint of matching foot marks at start and finish. Record forward and left displacement in cm and heading change in degrees, left positive. Record the short result on paper and use **5** for the 50 cm scorecard. The proposed 50 cm target is endpoint error `hypot(forward_cm - 50, left_cm) <= 10`, absolute heading error at most 10° and no intervention. These are scoring criteria. They confer no safety clearance.
+- Any walking attempt invalidates the table profile. Only set up the table after completing walking.
+
+### B. Measure stationary pick-and-place
+
+Use the same page taped flat on the table with the can to its left in the image. Fix the robot stance and camera. Both Dex3 hands must be enabled. Only the left arm and left fingers receive intentional transfer targets. The other upper joints retain their starting targets. The lower body stays in Balance. The operator must provide an approved means to pose the arm and fingers through WBC. The recorder cannot move them into teaching poses. If this method is missing, record the blocker and complete walking and vision trials instead.
+
+1. Confirm **a → 6** and a valid `check`. The operator inspects the entire swept space, geometry, finger directions and effort units. During `teach`, the kit only records. Use the external approved pose controls to save home, approach, reach, and gentle supported grasp. Stop if the can dents, slips or has sharp damage. Have the operator release and remove it safely before recording open-hand lift, carry, lower and withdrawal poses. Return to the taught home, stop the teaching publisher and supply the lab's validated conservative absolute estimated finger effort ceiling in Nm. Never guess a value.
+2. Review all recorded positions and intermediate paths in simulation before physical playback. Run `dry` with the can removed and the path clear. The operator must verify the sweep and return. The client compares empty and supported closure on opposing fingers. An indistinguishable grip blocks lifting. Finger angle differences can also represent a collision.
+3. Restore the same can at the taught location. Recheck the scene. Request **a → 2 → c**. On TRANSFER the operator may choose `pick` and approve once. During the support pause only, the operator independently verifies that the table supports the can and uses the displayed release command within five seconds. If support cannot be verified, follow the site's recovery procedure. Do not assume an abort opens the hand.
+4. Use **6** to record an observed lift, upright release on the sheet, three seconds upright with the hand clear, no drop and no assistance. Score a failure or an abort even if the command was acknowledged. Repeat calibration after moving the robot, camera, table, fixture, object, home position or starting a new control session.
+
+**Interruption.** Enter or Ctrl-C in the task console during streaming requests an abort. The guard requests zero navigation and holds an upper-body reference while the controller is healthy. It can keep squeezing or holding an object. It cannot protect against a stalled controller, a lost motor link or power loss. There is no automatic lowering, safe return or release. Use the independent stop and the operator's recovery plan. After a fault, preserve logs and re-commission before proceeding. Never relaunch a controller to see whether an uncertain command worked.
+
+## Implementation map for debugging
+
+Paths in this section are relative to the working kit unless explicitly marked as repository paths.
+
+| Component | Contract and failure behavior |
+|---|---|
+| `monday.sh`, `laptop.py`, `linux_tools.py` | Entry point, environment checks, cached tools, staging, Docker and terminal panels. The controller and task containers use the same local files, ROS domain 38 on localhost, and shared IPC. The simulation uses a separate network namespace. Real panels use host networking. The container starts Python under the invoking UID and GID. No firmware flash. |
+| `g1.py`, `launcher.py`, `preview.py` | One persistent camera, local browser viewer, menu and distinct camera and station locks. The camera and the controller have independent lifetimes. |
+| `head_capture.py`, `vision.py`, `station.py` | SSH or local reader sends a big-endian 64-bit nanosecond timestamp, 32-bit byte count and JPEG. ROS inputs have their own adapters. The menu atomically replaces `runs/bridge/head.bin` with a JSON header, newline and JPEG. Consumers verify session, ordering, timing and SHA-256. No second camera is required. |
+| `vision.py`, `targets.py`, `task_vision.py` | The single-photo CLI request uses a temporary directory, read-only sandbox, restricted tools and JSON schema. Perception uses LEFT, RIGHT, ABSENT or UNCERTAIN. Guarded tasks use ADVANCE or HOLD and TRANSFER or HOLD. Local HSV and layout checks validate the live view independently. Only the eligible decision path writes `task.jpg` and `task.json`. The model produces no trajectories or joint commands. |
+| `probe.py`, `gear_ros.py` | Read-only SDK2 checks on DDS domain 0. Topics include `rt/lowstate`, `rt/secondary_imu`, and both `rt/dex3/{left,right}/state` streams with hands enabled. The ROS client queries `WBCPolicy/robot_config`, consumes `G1Env/env_state_act`, `ControlPolicy/lower_body_policy_status` and `ControlPolicy/joint_safety_status`. It checks graph exclusivity, mode, clock, controller, joint layout and weight hashes. |
+| `tasks.py`, `transfer.py` | Main task state machine, one-time decision checks, teach and dry prerequisites, smooth interpolation, effort and grasp comparisons, command streaming and logs. Upper body has 28 targets, lower body 15. Named indices matter. The active 14 joints are the left arm and fingers. Profile validity is tied to this camera session and controller epoch. |
+| `stage_guard.py`, `task_guard.py` | Generate a separate reviewed NVIDIA tree. Correct the timeout assignment from `nav_cmd` to the actual `cmd`, latch safety failures, add the controller-side receiver and publish acknowledgment data. Inspect the generated diff. The stock WBC lacks this receiver. |
+| `benchmarks.py`, `results.py`, `field.py`, `course.py` | Scorecards, local recognition baseline, synthetic references and measurement analysis. Arcs and full circles are historical references. No guarded physical circle trial is supplied. |
+
+**Timing and ownership.** The task client sends short-lived `g1_task` packets to `ControlPolicy/upper_body_pose` through ROS 2 ByteMultiArray and MessagePack. The intended rate is 50 Hz. The receiving guard binds the mode, epoch, run ID, sequence, task, timestamp, navigation and optional upper-body target. It rejects late or reordered updates and checks the controller's state. The regular task heartbeat deadline is 120 ms, the packet age bound is 75 ms and the matching protocol is `g1-field-v1`. The client verifies a unique subscriber and expected publishers, recent telemetry and task acknowledgment. Inference stays outside this loop. A stale packet or missing heartbeat causes a latched fault while the receiver is still running. Never increase timeouts, weaken safety checks or substitute replay images to get a passing trial.
+
+**Do not mix control paths.** Main menu **7** uses the host SDK for a passive probe. If the lab already runs the matching controller with both hands and a compatible host environment, menu **8** can attach to record a passive 16-second `stand` in the standard station. See `CONTROLLER.md`. This standard station's optional LEFT/RIGHT gestures use `choice.json`, a different 20-second protocol. Real walking is disabled there. The portable guarded tasks use **L → 8** and `task.json`. If no matching controller is active, do camera tests or score a separately operated lab trial. Never start two controllers.
+
+### What a live MCP experiment would require
+
+The repository's `src/unitree_g1_mcp/__main__.py` creates a `Skydive` simulation backend. `server.py` validates tool calls, `contracts.py` publishes schemas, `session.py` manages observations and actions, `observations.py` limits sensor output and `audit.py` records evidence. `scripts/system0.py` and `scripts/supervise.py` operate the Mac simulation. Running `./pilot --act` or changing a simulator port will not connect a physical G1. See `SIMULATION.md` in the checkout. The USB runtime omits this simulator.
+
+If the team specifically needs an MCP transport result, record it as pending until an actual MCP client, server and hardware adapter are exercised. A reasonable first integration on a disconnected development copy is an observation-only tool returning one head image and a fresh session-bound observation ID. Add narrowly scoped proposals that pass through the existing operator review and task client. Keep motor access and streaming out of the model process. Test missing, duplicate, stale and changed observations, disconnects, refusal, uncertain outcomes and one-use decisions before hardware review. Distinguish MCP observation, CLI decision, WBC acknowledgment and real task outcome in the report.
+
+## Reproducibility and fallback
+
+- Pinned NVIDIA source revision `1e1ec4f5f27e6c3e03048f693bd7c60cce04afda`. The project calls this Decoupled WBC Balance/Walk pair SONIC-Gear. A different SONIC tracker or the factory walking mode cannot consume these task packets.
+- `G1-runtime.zip` SHA-256 is `773b15021ca764f4209853ae50a0b1135029243a17c9e35e7af1cb2a708c7c82`. It includes the controller subset, both ONNX policies, meshes, SDK2 Python files, licenses and notices. See `prepare.py` and `gear_ros.WEIGHTS` for model checks. Use the pinned build.
+- `offline_image.py` validates the 10.3 GB compressed image and supports Docker's two image ID conventions. If the USB image is missing, L → 1 can offer the same pull. With laptop-owner permission, the explicit prefetch is `docker pull nvgear/gr00t_wbc@sha256:729f75e342b21b261cd6fa55a1b39d852efb3df6b8f1217728df6165167715d4`. A registry-only cache can be resumed from the kit with `python3 -B cache_image.py ../G1-Image`. No Docker change occurs during caching.
+- To rebuild all USB files from the repository root, use `python3 -B tools/build_transfer.py runs/transfer --download`. It downloads the image and pinned Linux packages, checks their hashes and packages source without session logs. Use a fresh destination. Omitting `--download` produces a small kit, or reuses an existing verified G1-Image there. The Linux CLI and camera wheels live in `G1-Image/tools`. The CLI needs internet and a trusted account for live requests.
+- Offline preparation on macOS verified all 36 Docker layers, the archive stream, both models with synthetic input, and software checks for late, missing and reordered updates. In one separate MuJoCo example 10 cm commanded yielded 7.6 cm forward. Another 50 cm commanded yielded 43.1 cm forward and 3.2 cm right with roughly 6° heading error. These are single simulated examples. The earlier right-hand bottle grasp could saturate the thumb in simulation. No Linux GPU launch, live head-to-Codex round trip, physical stop or physical grasp was verified before the lab.
+
+### Troubleshooting order
+
+1. **No controller setup** — check normal-user Docker permissions, local Docker context, GPU visibility inside Docker, architecture, free disk, approved Ethernet and the printed error. Do not switch to a floating image tag. A fresh checkout and an adjacent complete cache can resolve modified files.
+2. **No camera or stale head** — confirm who owns the head device, permission, a live color source, correct feed orientation, timestamp units, clock synchronization and camera buffering. For raw ROS, check the camera's actual host domain and topic. Controller domain 38 is separate. Keep a working camera running through recoverable model errors.
+3. **No decision** — check session login, internet, upload permission, age and scene layout. Remove competing colored objects while the site is safe. Use the offline color check to separate bad segmentation from a bad answer. A HOLD or a timeout is a meaningful outcome.
+4. **No controller acknowledgment** — verify the correct operator panel, matching local copy and generated tree, hardware versus simulation, ROS graph, single publisher/consumer, `g1_guard` state, fresh measurements and joint mapping. Do not resend a motion that might have executed. Preserve evidence first.
+5. **No approved hand control or unstable contact** — skip loaded transfer. Collect vision, balance and walking data if those are separately ready. A dry run alone establishes no grasp success.
+
+## What to leave with the team
+
+Use main menu **9** for `runs/benchmarks/scores.csv` and inspect the per-attempt `result.json`. Record exact drive method and link the scorecard ID to the matching task directory manually. Use the Other option and a separate run note for Codex-driven trials if needed. Keep all synthetic, saved, live, manual and assisted results separate.
+
+- `runs/photos/<session>/` holds selected pictures, answers and task intent decisions. `runs/bridge/` is transient. Only use photos with lab permission.
+- `runs/probe-*.json` or `runs/listen-*.json` contain read-only telemetry counts. Standard station recordings use `runs/trials/`. Use `python3 -B field.py ledger runs/trials` for those recordings.
+- `runs/tasks/<UTC>-<mode>-<kind>/` contains `trial.json`, `trace.json`, saved views where applicable and teaching files for calibration. Review requested versus applied speed, timing gaps, peak tilt, yaw change, measured left joints, effort, grip and abort reason. The applied speed is a controller command. Use tape or independent observations for ground travel. A missing trace after interruption is an unknown outcome.
+- Record Git revision or USB ZIP checksum, staged signature, body and hand revision, software versions, source, lighting, fixture, units, stop readiness, trial counts, failures, physical measurements, operator assistance and any changes. Use approved storage. Keep robot images, logins, logs, private addresses, trial data and calibrations out of Git. Sign out of the browser and close the camera menu normally after the operator has safely ended control.
+
+Suggested final record for each trial
+
+```text
+Run ID / UTC / revision / mode / controller / robot and hands
+Camera source / fresh fps / longest gap / allowed to share
+Expected scene / Codex label and age / proposed action / authorized by operator
+Requested motion / acknowledgment / actual endpoint, heading, tilt or grasp outcome
+Stop observed / intervention / failure reason / evidence paths / next decision
+```
+
+Primary references are [NVIDIA Decoupled WBC](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md), [controller mode release](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/utils/state_processor.py#L18-L34), [hand calibration](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/g1_hand.py#L59-L84), [Unitree SDK2 Python](https://github.com/unitreerobotics/unitree_sdk2_python) and [Unitree camera options](https://github.com/unitreerobotics/xr_teleoperate/blob/main/Device.md).

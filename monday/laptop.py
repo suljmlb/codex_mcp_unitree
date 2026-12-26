@@ -1,0 +1,529 @@
+"""One entry point for the portable kit. Setup and hardware startup are separate actions."""
+
+import argparse
+import contextlib
+import hashlib
+import io
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+import linux_tools
+import offline_image
+from offline_image import IMAGE, IMAGE_IDS, LOCAL_TAG
+from prepare import POLICY, prepare_vision, verify
+from stage_guard import stage
+from vision import BRIDGE, ROOT, atomic, check
+
+ARCHIVE = ROOT / "G1-runtime.zip"
+SHA = "773b15021ca764f4209853ae50a0b1135029243a17c9e35e7af1cb2a708c7c82"
+WORK = ROOT / "runs/laptop"
+READY = WORK / "ready.json"
+MODULE = "decoupled_wbc.control.main.teleop.run_g1_control_loop"
+PREFIX = "monday-g1-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:10]
+
+# Only the ephemeral container's /root directory is made traversable so the
+# vendor's pre-built virtual environment can be used by the invoking user.
+BOOT = """
+set -e
+chmod o+x /root
+source /root/venv/bin/activate
+source /opt/ros/humble/setup.bash
+export PYTHONDONTWRITEBYTECODE=1 ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=38
+export PYTHONPATH="/reviewed:/original/external_dependencies/unitree_sdk2_python:${PYTHONPATH:-}"
+export HOME=/tmp/g1-user
+mkdir -p "$HOME"
+chown "$HOST_UID:$HOST_GID" "$HOME"
+exec setpriv --reuid="$HOST_UID" --regid="$HOST_GID" --clear-groups --no-new-privs python -B "$@"
+"""
+
+
+def capture(*command):
+    try:
+        p = subprocess.run(command, text=True, capture_output=True, timeout=8)
+        return p.stdout.strip() if p.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def inspect_id(reference):
+    return capture("docker", "image", "inspect", "--format", "{{.Id}}", reference)
+
+
+def image_id():
+    for reference in (*IMAGE_IDS, LOCAL_TAG, IMAGE):
+        found = inspect_id(reference)
+        if found in IMAGE_IDS:
+            return found
+    return ""
+
+
+def required():
+    issues = []
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
+        issues.append(
+            "This portable controller expects an x86-64 Linux PC. NVIDIA recommends Ubuntu 22.04."
+        )
+    if os.getuid() == 0:
+        issues.append("Run as your normal laptop user.")
+    if not capture("nvidia-smi", "-L"):
+        issues.append("No NVIDIA GPU reported. Check the GPU and driver.")
+    if capture("docker", "info", "--format", "{{.OSType}}") != "linux":
+        issues.append(
+            "Docker Engine unavailable. Check installation, daemon and user permissions with the laptop owner."
+        )
+    else:
+        socket = os.environ.get("DOCKER_HOST") or capture(
+            "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
+        )
+        if not socket.startswith("unix:///"):
+            issues.append("Use a local Docker Engine on this laptop.")
+    if "," in str(ROOT):
+        issues.append("Move the kit to a folder without a comma for Docker bind mounts.")
+    if not ARCHIVE.is_file():
+        issues.append("Missing G1-runtime.zip. Extract the entire Monday kit.")
+    return issues
+
+
+def status():
+    print(
+        "G1 laptop check •",
+        platform.system(),
+        platform.machine(),
+        "• Python",
+        platform.python_version(),
+    )
+    for issue in required():
+        print("  CHECK", issue)
+    print("  NVIDIA image", "cached" if image_id() else "not detected locally")
+    local = offline_image.find_folder()
+    if local:
+        try:
+            offline_image.manifest(local)
+            print("  Image folder found • full verification on import")
+        except RuntimeError as exc:
+            print("  CHECK", exc)
+    print("  Codex CLI", shutil.which("codex") or "missing • use L → 2 to set up")
+    print("  Host vision", "available" if has_vision() else "optional packages needed • L → 3")
+    print(
+        "  Controller",
+        "checks saved • rechecked before use" if READY.exists() else "not prepared • L → 1",
+    )
+    print("No control mode changes, camera connection or uploads from this check.")
+
+
+def has_vision():
+    return bool(capture(sys.executable, "-B", "-c", "import cv2,numpy; print(cv2.__version__)"))
+
+
+def checksum(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def checked_tree():
+    check(checksum(ARCHIVE) == SHA, "Wrong or damaged G1-runtime.zip. Extract a clean kit.")
+    WORK.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+        folder = Path(tmp)
+        with zipfile.ZipFile(ARCHIVE) as z:
+            z.extractall(folder / "original")
+        with contextlib.redirect_stdout(io.StringIO()):
+            stage(folder / "original", folder / "reviewed")
+        check(not (folder / "reviewed/MISSING_ASSETS.txt").exists(), "Missing controller files")
+        app = folder / "kit"
+        app.mkdir()
+        for p in ROOT.glob("*.py"):
+            shutil.copyfile(p, app / p.name)
+        (app / "runs").mkdir()
+        files = {
+            p.relative_to(folder).as_posix(): checksum(p)
+            for p in sorted(folder.rglob("*"))
+            if p.is_file()
+        }
+        signature = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        dest = WORK / signature[:16]
+        if not dest.exists():
+            folder.rename(dest)
+        else:
+            check(
+                all(
+                    (dest / name).is_file() and checksum(dest / name) == digest
+                    for name, digest in files.items()
+                ),
+                "Previously prepared files changed. Use a fresh extraction.",
+            )
+        return dest, signature
+
+
+def require_local():
+    problems = required()
+    check(not problems, "\n".join(problems))
+
+
+def docker(tree, image, role, args, mode="sim"):
+    check(
+        role in ("check", "probe", "controller", "tasks") and mode in ("sim", "real"),
+        "Unknown command",
+    )
+    check(image in IMAGE_IDS, "Pinned NVIDIA Docker image missing or changed")
+    check(role != "check" or mode == "sim", "Checks must be isolated")
+    name = PREFIX + "-" + mode
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--cap-drop=ALL",
+        "--cap-add=SETUID",
+        "--cap-add=SETGID",
+        "--cap-add=CHOWN",
+        "--security-opt=no-new-privileges",
+        "--user=0:0",
+        "--gpus",
+        "all",
+        "--env",
+        "HOST_UID=" + str(os.getuid()),
+        "--env",
+        "HOST_GID=" + str(os.getgid()),
+    ]
+    if role in ("controller", "tasks"):
+        cmd += ["-it"]
+    if role == "controller":
+        cmd += ["--name", name, "--ipc=shareable", "--shm-size=512m"]
+    if role == "tasks":
+        cmd += [
+            "--ipc=container:" + name,
+            "--network=container:" + name if mode == "sim" else "--network=host",
+        ]
+    else:
+        cmd += ["--network=host" if mode == "real" else "--network=none"]
+    for key in ("kit", "original", "reviewed"):
+        cmd += ["--mount", f"type=bind,src={tree / key},dst=/{key},readonly"]
+    if role != "check":
+        cmd += ["--mount", f"type=bind,src={ROOT / 'runs'},dst=/kit/runs"]
+    return cmd + [
+        "--workdir",
+        "/reviewed",
+        "--entrypoint",
+        "/bin/bash",
+        image,
+        "-c",
+        BOOT,
+        "monday",
+        *args,
+    ]
+
+
+def prepare(permit_pull, permit_load):
+    require_local()
+    image = image_id()
+    local = offline_image.find_folder()
+    if not image and local:
+        try:
+            offline_image.manifest(local)
+        except RuntimeError as exc:
+            print("Image unavailable.", exc)
+        else:
+            check(
+                not inspect_id(LOCAL_TAG),
+                f"Unexpected local image already named {LOCAL_TAG}. Ask the laptop owner to check it.",
+            )
+            check(permit_load(), "Local import cancelled")
+            offline_image.load(local)
+            image = image_id()
+            check(image, "Local import did not return the pinned NVIDIA image")
+    if not image:
+        check(permit_pull(), "Docker image required. Camera menu remains available.")
+        subprocess.run(["docker", "pull", IMAGE], check=True)
+        image = image_id()
+    tree, signature = checked_tree()
+    print("Testing in Docker with the robot network disabled. No controller startup.", flush=True)
+    subprocess.run(docker(tree, image, "check", ["/kit/laptop.py", "--inside"]), check=True)
+    atomic(READY, json.dumps(dict(image=image, signature=signature)).encode())
+    print(
+        "Offline controller checks passed. Review these before hardware use:",
+        tree / "reviewed/REVIEW.diff",
+        tree / "reviewed/decoupled_wbc/control/task_guard.py",
+        sep="\n",
+    )
+
+
+def inside():
+    """In the vendor container. No ROS node, SDK initialization or control loop."""
+    import decoupled_wbc
+    import gear_ros
+    import guard_check
+    import mujoco
+    import unitree_sdk2py
+    from decoupled_wbc.control.main.teleop import run_g1_control_loop
+    from decoupled_wbc.control.task_guard import PROTOCOL
+    from task_guard import PROTOCOL as expected
+
+    check(
+        PROTOCOL == expected
+        and Path(run_g1_control_loop.__file__).resolve().is_relative_to("/reviewed"),
+        "Wrong controller imported",
+    )
+    check(Path(decoupled_wbc.__file__).resolve().is_relative_to("/reviewed"), "Wrong source path")
+    check(Path(unitree_sdk2py.__file__).resolve().is_relative_to("/original"), "Wrong SDK2 path")
+    subprocess.run(["nvidia-smi", "-L"], check=True)
+    gear_ros.doctor()
+    verify(Path("/reviewed") / POLICY, True)
+    model = mujoco.MjModel.from_xml_path(
+        "/reviewed/decoupled_wbc/control/robot_model/model_data/g1/scene_43dof.xml"
+    )
+    check(model.nu == 43, "Unexpected simulator geometry")
+    for fault in (None, "lost", "stale", "reordered"):
+        guard_check.run(Path("/original"), fault)
+    config = run_g1_control_loop.tyro.cli(
+        run_g1_control_loop.ControlLoopConfig,
+        args=["--interface", "sim", "--no-enable-onscreen", "--no-with-hands"],
+    )
+    check(
+        config.env_type == "sim" and not config.enable_onscreen and not config.with_hands,
+        "Controller options do not match",
+    )
+    print("Controller imports, SDK, GPU, models, geometry and guard checks passed.")
+
+
+def prepared():
+    require_local()
+    check(READY.exists(), "Choose L → 1 first.")
+    info = json.loads(READY.read_text())
+    tree, signature = checked_tree()
+    check(
+        info["signature"] == signature and info["image"] == image_id(),
+        "Files or image changed. Prepare again.",
+    )
+    return tree, info["image"]
+
+
+def wired():
+    rows = json.loads(capture("ip", "-j", "-4", "addr", "show", "up") or "[]")
+    found = {}
+    for row in rows:
+        name = row["ifname"]
+        if name == "lo" or (Path("/sys/class/net") / name / "wireless").exists():
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name) or name in ("sim", "real", "lo0"):
+            continue
+        for ip in row.get("addr_info", []):
+            if ip["family"] == "inet" and ip.get("scope") == "global":
+                found[name] = ip["local"] + "/" + str(ip["prefixlen"])
+    return found
+
+
+def real_args(tree, image):
+    check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a local interactive terminal")
+    print(
+        "LAB OPERATOR ONLY. Startup can release the current mode and drive fingers. Keep people clear."
+    )
+    print(
+        "Review the controller changes, supported simulation, physical support, tested independent stop, exclusive control, joint signs and lab recovery procedure."
+    )
+    print(
+        "Use an isolated wired robot link approved by the lab. Check IP and subnet with the operator."
+    )
+    check(
+        input(
+            "Operator verified simulation, controller review, physical support and independent stop? Type verified > "
+        ).strip()
+        == "verified",
+        "Cancelled",
+    )
+    links = wired()
+    check(links, "No wired IPv4 adapter. Ask the lab to configure it.")
+    for name, ip in links.items():
+        print("  ", name, ip)
+    interface = input("Exact wired adapter for the secured G1, or Enter to cancel > ").strip()
+    check(interface in links, "Cancelled or invalid interface")
+    setup = input("Type body for hands disabled or dex3 for both hands > ").strip()
+    check(setup in ("body", "dex3"), "Cancelled")
+    print(
+        "First, a six-second read-only body and second IMU check"
+        + (" with both hands" if setup == "dex3" else "")
+        + "."
+    )
+    check(input("Type listen to check the approved interface > ").strip() == "listen", "Cancelled")
+    subprocess.run(
+        docker(tree, image, "probe", ["/kit/laptop.py", "--listen", interface, setup], "real"),
+        check=True,
+        timeout=35,
+    )
+    check(wired().get(interface) == links[interface], "Adapter changed")
+    phrase = "operator approved " + interface + " " + setup
+    print(
+        "Starting the physical controller can move the robot immediately. The camera menu cannot stop it."
+    )
+    check(
+        input(f"After verification and lab approval type '{phrase}' > ").strip() == phrase,
+        "Cancelled",
+    )
+    return ["--interface", interface] + (["--no-with-hands"] if setup == "body" else [])
+
+
+def panel(role, mode):
+    tree, image = prepared()
+    if role == "controller":
+        already = any(
+            capture("docker", "ps", "--quiet", "--filter", "name=^/" + PREFIX + "-" + m + "$")
+            for m in ("real", "sim")
+        )
+        check(not already, "This kit already has a controller running.")
+        if mode == "sim":
+            check(
+                input("Type sim for a headless, network-isolated controller > ").strip() == "sim",
+                "Cancelled",
+            )
+            opts = ["--interface", "sim", "--no-enable-onscreen"]
+        else:
+            opts = real_args(tree, image)
+        args = ["-m", MODULE, *opts]
+    else:
+        check((BRIDGE / "head.bin").is_file(), "Start the camera in the main menu first.")
+        args = ["/kit/tasks.py", "--mode", mode]
+    subprocess.run(docker(tree, image, role, args, mode), check=True)
+
+
+def open_panel(role, mode):
+    command = ["sh", str(ROOT / "monday.sh"), "--panel", role, mode]
+    if (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")) and shutil.which("gnome-terminal"):
+        subprocess.run(["gnome-terminal", "--", *command], check=True)
+    elif os.getenv("DISPLAY") and shutil.which("x-terminal-emulator"):
+        subprocess.Popen(["x-terminal-emulator", "-e", *command])
+    else:
+        import shlex
+
+        print("Open a second local terminal for this panel and run", shlex.join(command))
+
+
+def enable_vision():
+    wheels = linux_tools.packages()
+    if wheels:
+        directory = str(linux_tools.unpack_wheels(WORK, wheels))
+    else:
+        prepare_vision()
+        directory = capture(
+            str(ROOT / ".vision/bin/python"),
+            "-c",
+            "import sysconfig; print(sysconfig.get_path('purelib'))",
+        )
+    activate(directory)
+    check(has_vision(), "Vision setup incomplete")
+    print("Camera packages enabled in this menu.")
+
+
+def activate(directory):
+    check(directory and Path(directory).is_dir(), "Could not locate the vision libraries")
+    os.environ["PYTHONPATH"] = os.pathsep.join(
+        filter(None, (directory, os.environ.get("PYTHONPATH")))
+    )
+    sys.path.insert(0, directory)
+
+
+def menu():
+    from benchmarks import ask, yes
+
+    print("1  Prepare and test the portable controller   2  Sign in to Codex")
+    print("3  Set up camera packages                     4  Run laptop checks again")
+    print("5  Open isolated simulator                    6  Open real controller · lab operator")
+    print("7  Open task terminal for simulation          8  Open task terminal for real G1")
+    choice = ask("Laptop", tuple("12345678"))
+    if choice == "1":
+        prepare(
+            lambda: yes("NVIDIA Docker image missing. With permission, download it now (10.3 GB)"),
+            lambda: yes("Load the local NVIDIA image from G1-Image into Docker"),
+        )
+    elif choice == "2":
+        if not shutil.which("codex"):
+            check(
+                yes(
+                    "Install the verified Linux Codex CLI in this kit (uses local cache if present, otherwise downloads)"
+                ),
+                "Cancelled",
+            )
+            linux_tools.install_cli(WORK)
+        check(
+            "--ignore-user-config" in capture("codex", "exec", "--help"),
+            "Update the Codex CLI before using camera requests.",
+        )
+        print("Only sign in on a trusted laptop. Use the session menu and quit with q.")
+        subprocess.run(["codex", "login"], check=True)
+        check(capture("codex", "--version"), "Check this Codex installation.")
+    elif choice == "3":
+        if has_vision():
+            print("OpenCV and NumPy already available.")
+        elif yes(
+            "Set up OpenCV and NumPy in this kit (uses local cache if available, otherwise downloads)"
+        ):
+            enable_vision()
+    elif choice == "4":
+        status()
+    else:
+        open_panel("controller" if choice in "56" else "tasks", "real" if choice in "68" else "sim")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--panel", nargs=2, metavar=("ROLE", "MODE"))
+    parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--listen", nargs=2, help=argparse.SUPPRESS)
+    flags = parser.parse_args()
+    if flags.inside:
+        inside()
+        return
+    if flags.listen:
+        import time
+
+        from probe import probe
+
+        check(ROOT == Path("/kit"), "Use the operator panel")
+        probe(
+            flags.listen[0],
+            ROOT / "runs" / f"listen-{time.time_ns()}.json",
+            body_only=flags.listen[1] == "body",
+            require_imu=True,
+        )
+        return
+    if flags.panel:
+        role, mode = flags.panel
+        check(role in ("controller", "tasks") and mode in ("sim", "real"), "Invalid panel")
+        try:
+            panel(role, mode)
+        except (Exception, KeyboardInterrupt) as exc:
+            print("Panel stopped.", str(exc) or type(exc).__name__)
+        input("Panel closed. Press Enter to dismiss > ")
+        return
+    os.environ["PATH"] = str(WORK / "cli/bin") + os.pathsep + os.environ.get("PATH", "")
+    local = WORK / ("vision-" + sys.implementation.cache_tag)
+    if local.is_dir():
+        activate(str(local))
+    status()
+    if flags.check:
+        return
+    import g1
+
+    # A borrowed laptop should never put the visitor's credentials in the USB kit.
+    with tempfile.TemporaryDirectory(prefix="g1-codex-") as temporary:
+        os.environ["CODEX_HOME"] = temporary
+        os.environ["G1_LAPTOP_MENU"] = "1"
+        print(
+            "L opens laptop setup. Sign in with L → 2 for this session. Close with q when finished."
+        )
+        g1.main(["menu"])
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main()
+    except (Exception, KeyboardInterrupt) as exc:
+        sys.exit(str(exc) or type(exc).__name__)

@@ -1,0 +1,283 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>G1 EDU · Linux, Dex3 and Decoupled WBC</title><style>
+*{box-sizing:border-box}
+:root{--ink:#152c43;--teal:#006b60;--sep:#d8e3e9}
+body{margin:0;background:#f3f6f8;font:17px/1.58 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#263b50}
+main{max-width:962px;margin:0 auto;padding:42px clamp(18px,5vw,66px) 70px;background:white;border-top:7px solid var(--teal);box-shadow:0 2px 44px #152c4309}
+.line{display:flex;gap:1em;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:12px;text-transform:uppercase;font-weight:740;letter-spacing:1.6px;color:var(--teal)}
+h1,h2,h3{line-height:1.18;text-wrap:balance;color:var(--ink);letter-spacing:-.03em}
+h1{font-size:clamp(36px,5.4vw,54px);margin:22px 0 12px}
+h1+p{font-size:1.1em;margin:0}
+h2{font-size:clamp(25px,3.2vw,34px);padding-top:24px;margin:44px 0 10px;border-top:1px solid var(--sep)}
+h3{font-size:1.32em;margin:33px 0 8px}
+p{margin:12px 0}
+a{color:#00647a;text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+.nav{margin:20px 0;display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center}
+.nav a{font-weight:640;font-size:15px}
+#map+h2{margin-top:22px}
+.map{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;font-size:15px;line-height:1.5;margin:23px 0}
+.map small,.map b{display:block}
+.map small{font-weight:bold;letter-spacing:.08em;color:var(--teal)}
+.map b{font-size:1.28em;margin:4px 0;line-height:1.3}
+.map hr{border:0;border-top:1px solid #ffffff42;margin:12px auto;width:56%}
+.map .laptop{grid-column:span 2;border-radius:12px;padding:19px;background:#122f46;color:white;text-align:center}
+.map .laptop small{color:#7ee3cf}
+.map .wire{grid-column:span 2;justify-self:center;text-align:center;font-weight:700;color:var(--teal);font-size:.92em}
+.wire:after,.wire:before{content:'';display:block;width:2px;height:14px;background:#5b9e9a;margin:3px auto}
+.pc{background:#eaf6f3;padding:16px 19px;border-radius:10px}
+.pc:last-child{background:#edf3fa}
+.pc:last-child small{color:#215c91}
+ul,ol{padding-left:1.5em}li{margin:.6em 0} li::marker{color:var(--teal);font-weight:680}
+strong{color:var(--ink)}
+code{font:0.88em/1.55 "SFMono-Regular",Consolas,"Liberation Mono",monospace;background:#f0f3f6;color:#164663;overflow-wrap:anywhere;padding:2px 4px;border-radius:4px}
+pre{padding:16px 18px;border-radius:7px;background:#112d40;color:#f4f8ff;line-height:1.48;overflow-x:auto;font-size:16px}
+pre code{color:inherit;padding:0;background:transparent;overflow-wrap:normal}
+table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:.94em;line-height:1.5;margin:18px 0}
+td,th{padding:11px 13px;text-align:left;vertical-align:top;border-bottom:1px solid var(--sep);overflow-wrap:anywhere}
+th{background:#e1eef0;color:#134c53}
+td:first-child,th:first-child{width:27%;font-weight:620;color:var(--ink)}
+tbody tr:nth-child(even){background:#f7f9fb}
+blockquote{margin:24px 0;padding:4px 19px;border-left:4px solid #b8540b;border-radius:0 7px 7px 0;background:#fff4df}
+blockquote strong{color:#8c410c}
+footer{margin-top:35px;border-top:1px solid var(--sep);padding-top:17px}
+@media(max-width:605px){body{font-size:16px}.map .pc{grid-column:span 2;margin-bottom:10px}.line{font-size:11px}td,th{padding:8px}.map small{font-size:11px}pre{font-size:15px}}
+@media print{body{background:white;font-size:10.5pt}main{box-shadow:none;border:none;padding:0}h1{font-size:29pt}h2{font-size:19pt;margin:20pt 0 8pt;padding-top:15pt}h3{margin:16pt 0 6pt}h1,h2,h3{break-after:avoid}pre,blockquote,tr,.map{break-inside:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f8;color:#132b42;font-size:10pt;border:1px solid var(--sep);padding:9pt}a{color:#114e5c}pre code{white-space:pre-wrap;overflow-wrap:anywhere}.map{font-size:10pt}.map .laptop,.map .laptop small{background:white;color:var(--ink)}.laptop,.pc{border:1px solid #abc}.nav,footer{display:none}}
+</style></head>
+<body><main id="top"><div class="line"><span>G1 EDU &nbsp; / &nbsp; Dex3-1</span><span>Decoupled WBC &nbsp; · &nbsp; Lab guide</span></div>
+<h1>Your first G1 EDU setup</h1>
+<p><strong>Start on the Linux laptop.</strong> Leave the robot's factory software in place. You can verify the camera, Codex and the robot's sensor readings before anyone hands motor control to NVIDIA. A full first-time installation is a separate commissioning job.</p>
+<aside class="nav"><a href="#map">Robot map</a> <a href="#home">At home</a> <a href="#lab">At the robot</a> <a href="#wbc">WBC installation</a> <a href="#handoff">First motion</a></aside>
+<div id="map"></div>
+<h2>Which computer does what?</h2>
+<p>Unitree describes two onboard computers, PC1 and PC2, on the same internal Ethernet network. The laptop joins that network by cable. The addresses below are examples. Confirm the lab's configuration before using them. <a href="https://github.com/unitreerobotics/xr_teleoperate/wiki/CycloneDDS-and-UnitreeSDK-%28en%29">Unitree networking guide</a></p>
+<div class="map">
+<div class="laptop"><small>YOUR LINUX COMPUTER &nbsp; · &nbsp; .222</small><b>Camera preview and Codex CLI</b><span>One selected head image → task suggestion → human review</span><hr><b>Task client → ROS 2 → Decoupled WBC</b><span>Only after commissioning. The controller updates 50 times per second.</span></div>
+<div class="wire">Ethernet cable &nbsp; • &nbsp; G1 internal network switch</div>
+<div class="pc"><small>ONBOARD PC1 &nbsp; · &nbsp; .161</small><b>Unitree motion control</b><span>Body state travels to the laptop. In external control, joint commands travel back. Dex3 hands have their own message channels on the robot network.</span></div>
+<div class="pc"><small>ONBOARD PC2 &nbsp; · &nbsp; .164</small><b>Developer computer</b><span>The head camera supplies the color image. An existing service or a temporary camera reader sends the picture to the laptop.</span></div>
+</div>
+<ul>
+<li><strong>PC1</strong> runs Unitree's motion software. Leave its installation alone. During observation the lab keeps its normal controls. A later handoff to external motor control changes who is responsible for balance.</li>
+<li><strong>PC2</strong> is the onboard computer for developer programs, often an NVIDIA Jetson Orin. For this design, its only added job is to supply camera frames. No Codex login, model upload or WBC installation on either robot computer. <a href="https://www.unitree.com/g1/">Unitree G1 options</a> · <a href="https://github.com/unitreerobotics/xr_teleoperate">Unitree image service</a></li>
+<li><strong>Laptop</strong> means the one external Linux host. If the laptop lacks a suitable GPU, use it for observation and run the full stack on one suitable lab workstation. Keep the camera menu, task client and controller together on that workstation. The Monday code shares files and compares timestamps between processes.</li>
+</ul>
+<h3>Words you will hear in the lab</h3>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EDU, DoF and Dex3-1</td>
+<td>EDU is the developer version. A degree of freedom is an independently movable axis. Confirm 12 leg + 3 waist + 14 arm axes, then two three-finger hands with 7 motor axes each. This kit expects 43 in total. EDU options vary.</td>
+</tr>
+<tr>
+<td>RGB, IMU and encoders</td>
+<td>RGB is a color picture. An inertial measurement unit senses motion and orientation. Encoders measure joint positions. Codex sees one head RGB photo at a time. The balance controller still needs body feedback.</td>
+</tr>
+<tr>
+<td>WBC and System 0</td>
+<td>Whole-body control turns movement goals into joint commands. System 0 is our name for this fast layer. The two trained model files in ONNX format handle Balance and Walk. The arms and fingers get separate targets.</td>
+</tr>
+<tr>
+<td>SDK2, DDS and topics</td>
+<td>Unitree's software development kit uses a networking system called DDS. A topic is a named channel. A subscriber listens to channels such as <code>rt/lowstate</code>. A publisher can send joint commands on <code>rt/lowcmd</code>.</td>
+</tr>
+<tr>
+<td>ROS 2</td>
+<td>Robotics software that lets our local task client talk to NVIDIA's controller. The controller uses SDK2 to communicate with the robot. The SSH camera route works independently.</td>
+</tr>
+<tr>
+<td>SSH and Docker</td>
+<td>SSH opens a remote connection to PC2. Docker runs a packaged software environment on the Linux host. A Python virtual environment is a smaller way to isolate Python packages.</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://www.unitree.com/g1/">Unitree hand specifications</a> · <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/main/teleop/configs/configs.py#L76-L109">NVIDIA controller settings</a> · <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/utils/command_sender.py">SDK2 command channels</a></p>
+<div id="home"></div>
+<h2>1 · Prepare your laptop before the visit</h2>
+<p>This guide matches the accompanying <strong>G1-Decoupled-WBC.zip</strong>. Use a fresh directory called <code>G1-Lab</code>. The earlier First-Visit kit has different menus. The commands assume Ubuntu, a normal user account, and a new terminal for each section. Stop if a command fails. All commands run on your laptop unless a box says otherwise.</p>
+<h3>Install the basics</h3>
+<p>Save the ZIP to Downloads. You need Python 3.9 or newer. Use Ubuntu 22.04 on an x86-64 machine for NVIDIA's documented setup. A computer without an NVIDIA GPU can do steps 1–3.</p>
+<pre><code class="language-bash">sudo apt update
+sudo apt install python3 python3-venv openssh-client unzip git curl
+unzip -n &quot;$HOME/Downloads/G1-Decoupled-WBC.zip&quot; -d &quot;$HOME&quot;
+cd &quot;$HOME/G1-Lab&quot;
+python3 --version
+sh start.sh
+</code></pre>
+<p>Choose <strong>0</strong> to inspect the laptop, <strong>2</strong> to replay six images, then <strong>q</strong> to leave. Missing ROS 2, SDK2, OpenCV or Docker is expected at this stage. Opening the menu sends no motor commands.</p>
+<h3>Check local vision and Codex</h3>
+<p>Install optional NumPy and OpenCV into the kit's <code>.vision</code> directory for color checks and the disconnected task rehearsal. Try <strong>a → 3</strong> for a synthetic command rehearsal. It has no simulated dynamics or live feedback.</p>
+<pre><code class="language-bash">cd &quot;$HOME/G1-Lab&quot;
+python3 prepare.py --vision
+sh start.sh
+</code></pre>
+<p>For Codex, follow the <a href="https://developers.openai.com/codex/cli/">official Linux CLI installer</a> under your own laptop account. Use a new terminal after installation. Skip the login if already signed in.</p>
+<pre><code class="language-bash">codex --version
+codex login
+codex login status
+cd &quot;$HOME/G1-Lab&quot;
+sh start.sh
+</code></pre>
+<p>Choose <strong>4</strong> with no camera open. Enter <code>frames/01-initial.jpg</code>, choose <strong>1</strong> and approve one simulated picture with <strong>c</strong>. Expect RIGHT. Each request starts a fresh Codex job. Live pictures require lab permission and internet. If the CLI fails, keep images local and record the failure separately. No camera needs to be connected for this test.</p>
+<h3>Install the optional read-only data reader</h3>
+<p>Use this if you want to verify the robot's body and both hands before WBC is available. The kit supplies the reader. It needs the <a href="https://github.com/unitreerobotics/unitree_sdk2_python#installation">Unitree SDK2 Python package</a>. Keep its environment separate from the camera menu and NVIDIA's container. None of the Unitree motor demos are needed.</p>
+<pre><code class="language-bash">sudo apt install build-essential cmake python3-dev
+mkdir -p &quot;$HOME/g1-tools&quot;
+cd &quot;$HOME/g1-tools&quot;
+python3 -m venv sdk
+source sdk/bin/activate
+python -m pip install --upgrade pip
+git clone https://github.com/unitreerobotics/unitree_sdk2_python.git
+python -m pip install -e ./unitree_sdk2_python
+python -c 'from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowState_, IMUState_, HandState_; print(&quot;G1 messages available&quot;)'
+</code></pre>
+<p><strong>Only if pip cannot locate Cyclone DDS</strong>, use Unitree's build fallback in the same terminal. Keep the install under your home directory. Repeat the import test above.</p>
+<pre><code class="language-bash">cd &quot;$HOME/g1-tools&quot;
+source sdk/bin/activate
+git clone --branch releases/0.10.x https://github.com/eclipse-cyclonedds/cyclonedds.git
+export CYCLONEDDS_HOME=&quot;$HOME/g1-tools/cyclonedds/install&quot;
+cmake -S cyclonedds -B cyclonedds/build -DCMAKE_INSTALL_PREFIX=&quot;$CYCLONEDDS_HOME&quot;
+cmake --build cyclonedds/build --target install
+python -m pip install -e ./unitree_sdk2_python
+</code></pre>
+<p>If you have the GPU host now, do <strong>step 4</strong> before travelling. The downloads can be large.</p>
+<div id="lab"></div>
+<h2>2 · Connect to the stationary robot</h2>
+<p>Have the lab operator secure the robot, handle power and the remote, confirm the exact body and hand configuration, and identify the Ethernet port. Get the PC2 address, login and camera details from the lab. Read the <strong>Operational Guidance</strong> and <strong>Debugging Specification</strong> in the <a href="https://support.unitree.com/home/en/G1_developer">G1 SDK guide</a> for this firmware. Keep everyone clear of moving parts.</p>
+<ol>
+<li>Plug the laptop's wired adapter into the robot's network port. A USB-to-Ethernet adapter works if needed. Keep the robot network separate from internet access.</li>
+<li>On Ubuntu open <strong>Settings → Network → Wired → gear → IPv4 → Manual</strong>. With lab confirmation, assign the <strong>laptop</strong> a free address on the robot's subnet. NVIDIA uses <code>192.168.123.222</code> and mask <code>255.255.255.0</code>. For a direct robot-only link, leave the gateway and DNS blank. Keep internet over Wi-Fi if permitted. Leave both robot IPs unchanged. <a href="https://nvlabs.github.io/GR00T-WholeBodyControl/references/decoupled_wbc.html">NVIDIA networking</a></li>
+<li>Apply and reconnect the wired profile. Run <code>ip -br address</code>. Write down the wired interface name, such as <code>enp3s0</code>, next to its IP. The interface is the Linux name for your wired adapter. PC2 has a different IP.</li>
+</ol>
+<h3>Get a live head picture</h3>
+<p><strong>If an image service already owns the camera</strong>, leave it running. Choose <strong>1 → 2</strong> for a matching TeleImager client, <strong>1 → 3</strong> for raw ROS color or <strong>1 → 4</strong> for compressed ROS color. You need that service's corresponding laptop client. Use <code>python3 g1.py</code> in the lab's configured Python environment. In this kit TeleImager and compressed ROS support observation only. <a href="https://github.com/unitreerobotics/xr_teleoperate">Unitree camera setup</a></p>
+<p><strong>If the camera is free</strong>, use the temporary SSH reader. Replace the example login and address in both commands. Verify PC2's host fingerprint with the lab. The quoted commands inspect PC2 without changing it.</p>
+<pre><code class="language-bash">ssh unitree@192.168.123.164 'python3 -c &quot;import cv2; print(cv2.__version__)&quot;'
+ssh unitree@192.168.123.164 'ls -l /dev/video*'
+cd &quot;$HOME/G1-Lab&quot;
+sh start.sh
+</code></pre>
+<ol>
+<li>Choose <strong>1 → 1</strong>, enter PC2's actual login and accept automatic selection. The laptop sends <code>head_capture.py</code> to PC2 over SSH and runs it in memory. Closing the stream ends the reader. No separate service installation is required.</li>
+<li>PC2 needs accessible Python 3, OpenCV and camera permission. Automatic selection looks for a D435 color device and may need <code>pyrealsense2</code>. If auto fails, get the verified RGB device number from the lab. A known color device works via OpenCV. If OpenCV is missing, use an approved PC2 environment or existing stream. Installing OpenCV on your laptop won't change PC2.</li>
+<li>Confirm a live, correctly oriented view of the table. Use <strong>t</strong> for timing, <strong>Enter</strong> to save locally and <strong>x</strong> to close the feed. While still connected, choose <strong>3</strong> to test an orange bottle right of a blue mat, left, absent, left, then right. A person moves only the props on a secured, stationary setup. Use <strong>9</strong> for results. This measures image recognition.</li>
+</ol>
+<h2>3 · Listen for joint and hand data</h2>
+<p>In another <strong>laptop terminal</strong>, use the SDK environment from step 1. Replace <code>enp3s0</code> with your wired interface.</p>
+<pre><code class="language-bash">cd &quot;$HOME/G1-Lab&quot;
+source &quot;$HOME/g1-tools/sdk/bin/activate&quot;
+if [ -d &quot;$HOME/g1-tools/cyclonedds/install&quot; ]; then
+    export CYCLONEDDS_HOME=&quot;$HOME/g1-tools/cyclonedds/install&quot;
+fi
+python g1.py probe --interface enp3s0
+</code></pre>
+<p>Over six seconds look for <strong>SEEN</strong> on <code>rt/lowstate</code>, <code>rt/secondary_imu</code>, <code>rt/dex3/left/state</code> and <code>rt/dex3/right/state</code>. The report is in <code>runs/probe-*.json</code>. If one is missing, check the wired interface, firmware and hand configuration with the lab. Append <code>--body-only</code> to isolate body reception. Never switch motion modes just to recover a missing message.</p>
+<blockquote>
+<p><strong>First visit stopping point.</strong> A live picture plus valid sensor messages is a useful outcome. Neither proves that external control is safe. If the lab has never commissioned this exact controller, keep the factory controller in charge while the operator evaluates the next section.</p>
+</blockquote>
+<div id="wbc"></div>
+<h2>4 · Install Decoupled WBC on the external Linux host</h2>
+<p><strong>Do this away from all robot networks, including Wi-Fi routes to robots.</strong> This is for the complete NVIDIA setup. Leave PC1 and PC2 alone. The Monday kit uses the same Balance and Walk model files as our earlier simulation, with a different control program around them. A name like <code>SonicGear</code> in older code refers to the local wrapper. You do not need GEAR-SONIC for this plan.</p>
+<h3>Prepare the GPU and Docker</h3>
+<ol>
+<li>Use Ubuntu 22.04 with a supported NVIDIA GPU and a recent driver for the <a href="https://nvlabs.github.io/GR00T-WholeBodyControl/references/decoupled_wbc.html">documented NVIDIA setup</a>. Run <code>nvidia-smi</code>. If a GPU is present but the driver fails, follow <a href="https://ubuntu.com/server/docs/how-to/graphics/install-nvidia-drivers/">Ubuntu's driver guide</a> and verify again.</li>
+<li>Install <a href="https://docs.docker.com/engine/install/ubuntu/">Docker Engine for Ubuntu</a> via its apt repository. Test it with <code>sudo docker run --rm hello-world</code>.</li>
+<li>Install the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA Container Toolkit</a> for Ubuntu, including <strong>Configuring Docker</strong>. A Docker restart can interrupt other jobs. Coordinate with the administrator on a shared machine. Verify the GPU is visible <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/sample-workload.html">inside a container</a>.</li>
+</ol>
+<pre><code class="language-bash">sudo docker run --rm --runtime=nvidia --gpus all ubuntu nvidia-smi
+</code></pre>
+<p>The <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/docker/Dockerfile.deploy">vendor image</a> is designed to include its controller dependencies, including the Unitree Python SDK. It uses <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/docker/Dockerfile.deploy.base">ROS 2 Humble</a>. You need no separate system-wide ROS 2 installation on the host for the SSH camera and container path.</p>
+<h3>Download the controller, models and image</h3>
+<p>Git LFS downloads large model files. Choose a new checkout directory. The script fixes the NVIDIA source revision at <code>1e1ec4f5f27e6c3e03048f693bd7c60cce04afda</code>, checks the two model hashes and copies the kit to <code>g1-monday</code>. The Docker tag can change. Save the printed image digest with your lab notes.</p>
+<pre><code class="language-bash">sudo apt install git git-lfs
+git lfs install
+cd &quot;$HOME/G1-Lab&quot;
+python3 prepare.py --stage &quot;$HOME/Projects/G1-WBC&quot;
+sudo docker pull nvgear/gr00t_wbc:latest
+sudo docker image inspect --format '{{json .RepoDigests}}' nvgear/gr00t_wbc:latest
+cd &quot;$HOME/Projects/G1-WBC&quot;
+python3 g1-monday/stage_guard.py . reviewed
+</code></pre>
+<p><strong>Read the output.</strong> If either weight does not match, or if <code>reviewed/MISSING_ASSETS.txt</code> exists, stop. Check the LFS download and rebuild into a new folder after fixing it. Incomplete checkouts can still produce a review copy. The directory name <code>reviewed</code> is a placeholder and confers no approval. It contains local changes to NVIDIA's code. Have the lab review <code>reviewed/REVIEW.diff</code> and <code>reviewed/decoupled_wbc/control/task_guard.py</code>. The original checkout remains available for comparison.</p>
+<h3>Test the installation without robot access</h3>
+<p>The following starts a disposable shell with networking disabled, a read-only project mount and no graphical display. It assumes the root-user image layout. If your image has different paths, have the lab confirm its version. This shell is for diagnostics only.</p>
+<pre><code class="language-bash">cd &quot;$HOME/Projects/G1-WBC&quot;
+sudo docker run --rm -it --network none --gpus all \
+  --mount &quot;type=bind,source=$PWD,target=/work,readonly&quot; \
+  --workdir /work --entrypoint /bin/bash nvgear/gr00t_wbc:latest \
+  --noprofile --norc
+</code></pre>
+<p><strong>Inside that container</strong>, run these lines in order. Stop if an environment file is missing. If you see the expected original timeout failure, continue to the separate guard test.</p>
+<pre><code class="language-bash">source /opt/ros/humble/setup.bash
+source /root/venv/bin/activate
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH=&quot;/work/reviewed:/work/external_dependencies/unitree_sdk2_python:$PYTHONPATH&quot;
+python g1-monday/prepare.py --verify decoupled_wbc/sim2mujoco/resources/robots/g1/policy --cpu
+python g1-monday/timeout_check.py .
+python g1-monday/guard_check.py .
+cd /work/reviewed
+python ../g1-monday/field.py doctor
+exit
+</code></pre>
+<p>Look for two matching models, two successful CPU tests, a successful guard test, the <code>decoupled_wbc</code> path <strong>inside reviewed</strong>, and a matching layout. The doctor only checks local software.</p>
+<blockquote>
+<p><strong>Why command loss matters.</strong> In our isolated timing test the unmodified controller still selected Walk 1.25 seconds after the last walking request. The experimental guard selected Balance and zero navigation after 0.14 seconds in the simulated lost-update case. That is a software result with substitute inputs. It gives no physical stopping time or distance and cannot protect against the control computer or network failing. <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/policy/g1_decoupled_whole_body_policy.py#L93-L110">NVIDIA timeout logic</a> · <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/policy/g1_gear_wbc_policy.py#L169-L227">Walking policy</a></p>
+</blockquote>
+<h3>Run a graphical simulation</h3>
+<p>Use a lab-approved environment with a display and the complete checkout mounted. Keep it isolated from hardware. NVIDIA documents <code>./docker/run_docker.sh --install --root</code> from the checkout's <code>decoupled_wbc</code> directory. Review the <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/docker/run_docker.sh">launcher</a> first. It runs with broad host privileges, uses host networking, shares the host SSH directory and may replace containers. Use an isolated account or the lab's prepared environment. A downloaded image alone does not create the launcher's local image tag.</p>
+<p>In a <strong>controller terminal inside that environment</strong>, start in the mounted checkout root containing <code>reviewed</code> and <code>g1-monday</code>. Check there are no missing assets and the doctor shows the intended path. Use the simulator only.</p>
+<pre><code class="language-bash">cd reviewed
+export PYTHONPATH=&quot;$PWD:$PWD/../external_dependencies/unitree_sdk2_python:$PYTHONPATH&quot;
+python3 ../g1-monday/field.py doctor
+python3 -m decoupled_wbc.control.main.teleop.run_g1_control_loop --interface sim
+</code></pre>
+<p>Follow the <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md">simulator controls</a> in that isolated environment. In a second controller terminal with the same working directory and Python path, <code>python3 ../g1-monday/tasks.py --mode sim</code> attaches the client. Simulated task decisions require the correct simulated head color feed. The six-image replay is unrelated to the simulator and does not verify camera steering. Test client interruption, old commands, stale video and conflicting inputs. Have the operator inspect the resulting controller behavior.</p>
+<div id="handoff"></div>
+<h2>5 · What runs during a commissioned trial?</h2>
+<p><strong>Commissioning</strong> means that the lab has tested this controller, robot and safety equipment together under supervision. The real interface can <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/utils/state_processor.py#L18-L34">release the active motion mode</a> and <a href="https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/g1_hand.py#L59-L84">drive the fingers for calibration</a> during startup. Treat startup as capable of motion even before sending a walking command.</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Process and owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PC1 and robot network</td>
+<td>The operator handles the Unitree mode and transfer of control. Only one controller commands the body. Keep the normal onboard software installed.</td>
+</tr>
+<tr>
+<td>PC2</td>
+<td>Existing camera source or temporary SSH reader. No dedicated WBC, Codex or ROS server needed here for the SSH path.</td>
+</tr>
+<tr>
+<td>Linux host, terminal 1</td>
+<td>From <code>~/Projects/G1-WBC</code> use <code>python3 g1-monday/prepare.py --vision</code> once, then <code>sh g1-monday/start.sh</code>. Open the head camera and leave it running. Keep Codex credentials here.</td>
+</tr>
+<tr>
+<td>Controller environment, terminal 2</td>
+<td>The operator starts the approved copy of NVIDIA's <code>run_g1_control_loop</code> on the verified wired interface and keeps it running. The vendor's <code>--interface real</code> option transfers real control. It is never a connectivity check.</td>
+</tr>
+<tr>
+<td>Controller environment, terminal 3</td>
+<td>Only after commissioning, the operator can attach <code>tasks.py</code> in real mode to the already running guarded controller. The task client checks feedback and requests operator confirmation. Details are in <code>TASKS.md</code> in the ZIP.</td>
+</tr>
+</tbody>
+</table>
+<p>Both container terminals must see the <strong>same physical</strong> <code>g1-monday</code> folder as terminal 1 through a writable mount. Check user permissions and that PC2 and laptop clocks agree. Keep a single command source. The task monitor can hold the last arm target after a fault, including while gripping an object.</p>
+<p><strong>Before any physical motion</strong>, have a trained operator verify hand and body joint mapping, signs, limits, support and fall protection, clear space, cable routing, a spotter, an independent tested stop, and recovery from command, network or power loss. Follow the lab's supported test procedures. Do not disconnect a moving robot to test stopping. Ctrl-C is a software request. The operator handles stopping, recovery and shutdown. <a href="https://support.unitree.com/home/en/G1_developer">Unitree G1 SDK guide</a> · <a href="https://github.com/unitreerobotics/xr_teleoperate">Unitree operating guidance</a></p>
+<h3>What you can honestly report</h3>
+<ul>
+<li><strong>Camera visit</strong> — first-answer accuracy and latency from five views. Body and hand message availability. No autonomous movement claim.</li>
+<li><strong>Walking</strong> — the Monday task client requests straight 10 cm and 50 cm segments after confirmation. A circle requires a separate validated controller input, course and measurement. The earlier circle rehearsal used scripted velocities. Keep the Ethernet tether clear through any turn.</li>
+<li><strong>Tabletop transfer</strong> — the experimental path uses left-arm poses taught on the actual station, an empty-hand test, a measured grip check and operator-confirmed release. The lab must provide compatible pose controls and measured limits. The earlier 19/20 result used a different simulated right-hand controller. Never copy its poses to hardware.</li>
+<li><strong>Autonomy</strong> — the kit requests one fresh Codex decision per approved head photo. Record the human confirmations. This differs from an independent Codex agent planning and correcting a whole episode.</li>
+</ul>
+<h3>What was verified for this guide</h3>
+<p>The packaged script snapshot passed 72 offline tests on macOS with optional libraries available. Both original model files passed a synthetic CPU inference check. The command-loss comparison and simulated command rehearsal used stand-ins for hardware. A local partial NVIDIA checkout was correctly flagged as missing assets. The ZIP contains the guide, project scripts and simulated media. You still need the separately installed tools for each step and lab hardware. Linux Docker, live ROS 2, a live Codex image request, PC2, physical balance, grip and stopping remain unverified.</p>
+<footer><a href="#top">Back to the computer map and steps</a></footer></main></body></html>
