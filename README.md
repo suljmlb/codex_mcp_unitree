@@ -1,12 +1,14 @@
 # Unitree G1 · physical benchmarks
 
+**For the lab visit on 28 December**, start with the [illustrated lab guide](output/pdf/G1-Lab-Guide-2026-12-28.pdf). Keep the [one-page command checklist](output/pdf/G1-Lab-Checklist-2026-12-28.pdf) open on the laptop. If either arm is unavailable, use pages 2 and 3 for simulation and camera tests. Keep the physical controller off.
+
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
 **Start with [SONIC-Gear on CPU](monday/NATIVE.md).** On x86-64 Linux, allow about 3 GB free. The CPU version runs the walking benchmarks and the live RGB task without Docker. It is experimental. Read the [simulation results and limitations](monday/NATIVE.md#simulation-results) before attempting hardware. No physical G1 has been validated here.
 
 **For observation only** [Download G1 Lite directly](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) · [Backup benchmarks and USB instructions](monday/LITE.md). Extract the ZIP, open its folder and run `sh monday.sh --lite`. Python 3.9+ is enough for replay, local capture over an existing SSH camera connection and observer scores. No Docker or package installation. Lite sends no motion commands.
 
-[Optional digital scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
+[Earlier Docker scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
 
 ## Start on the lab laptop
 
