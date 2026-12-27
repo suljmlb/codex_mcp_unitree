@@ -13,7 +13,7 @@
 
 ## Run from the kit
 
-Open `sh monday.sh`. Return to the same main menu for each selection. The engineering agent helping with setup is separate from the Codex participant started by **m**.
+From the GitHub branch run `sh monday.sh --setup` once, then `sh monday.sh`. The setup includes **L → 1**, **m → 1** and the camera packages. After success, start at **L → 2** for the simulation. Return to the same main menu for each selection. The engineering agent helping with setup is separate from the Codex participant started by **m**.
 
 | Stage | Action and expected evidence |
 |---|---|

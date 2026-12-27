@@ -2,7 +2,7 @@
 
 You are the engineering agent helping the operator at a rare lab session. First find the working copy in use, inventory the laptop without connecting to the robot, and give the team a short readiness report. Then help them get the strongest independently measurable result the available equipment supports. Keep the camera session open between trials. Save partial results if a later stage is blocked.
 
-**Repository** — [suljmlb/codex_mcp_unitree on physical_benchmark](https://github.com/suljmlb/codex_mcp_unitree/tree/physical_benchmark). This document can travel by itself. If it is all you have, clone the branch below. If someone already started the USB launcher, use its printed working directory. Do not start a second session on the same robot.
+**Repository** — [suljmlb/codex_mcp_unitree on physical_benchmark](https://github.com/suljmlb/codex_mcp_unitree/tree/physical_benchmark). This document can travel by itself. If it is all you have, clone the branch below. No transfer drive is expected. Stay in one writable local checkout. Do not start a second session on the same robot.
 
 **Operator boundary** — You can inspect code, run offline diagnostics, explain problems, prepare changes on a disconnected copy and analyze logs. A trained person at the G1 owns the physical support, clear area, independent stop, robot mode, activation, hand calibration, control authority and recovery. Never enter operator confirmation phrases for them. Never start real control as a diagnostic, drive through raw motor topics, or retry an uncertain movement. Starting the real controller alone can release an existing mode and move the fingers. Closing a terminal, losing a network link or requesting a software stop does not guarantee a physical stop.
 
@@ -29,10 +29,10 @@ The engineering agent prepares the laptop. The separate Codex participant launch
 
 ## Choose one working folder
 
-**From Git**, use a writable local disk on the Linux laptop. Open a terminal as a normal user.
+**Use GitHub directly.** The visitor brings only the can and one green A4 sheet. The lab supplies the laptop, internet, G1, wired link, head feed, table, operator and approved test area. Use a writable local disk on the Linux laptop. Open a terminal as a normal user.
 
 ```sh
-git clone --single-branch --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
+git clone --depth 1 --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
 cd codex_mcp_unitree
 git status --short --branch
 git rev-parse HEAD
@@ -41,22 +41,15 @@ sh monday.sh --check
 
 If the Git checkout is already present, check the branch and local changes before doing anything. If the checkout has local work or runs, use a separate fresh checkout if needed. Avoid resetting or cleaning it. The root launcher delegates to `monday/monday.sh`.
 
-**From USB**, run `sh monday.sh` beside `START-HERE.txt` on the transfer drive. It checks the ZIP and prints the private local `~/G1-lab-…/G1-Monday` folder. That local folder includes `AGENTS.md`, this handoff, both benchmark guides, `laptop.py` and `TASKS.md`. Reopen the local copy for later work. Starting from the drive again creates a different working copy. The adjacent `G1-Image` link points to the USB cache. Leave it connected for setup.
+Without Git, use the [branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip) and extract it locally. Open a terminal in the folder that contains `AGENTS.md` and `monday.sh`. Skip the Git commands and record the ZIP checksum. To start the engineering agent, `sh monday.sh --agent` reuses a compatible Codex CLI or downloads a pinned one into this checkout. It opens interactive Codex in the project with a temporary Codex home. It cannot sign in on the visitor's behalf. If you are already the setup agent, skip this step.
 
-**Git with the USB cache** is also supported. In the checkout root, if `G1-Image` is absent, replace the example path with the actual mounted directory. The name must be exact. Leave any existing cache untouched.
-
-```sh
-ln -s "/media/USER/DRIVE/G1-Image" G1-Image
-sh monday.sh --check
-```
-
-**For the commands below, work in the directory containing `laptop.py`.** This is `monday/` for Git or the printed local `G1-Monday/` for USB. All logs are under its `runs/`. There is no need for the private Mac simulator, zsh, Conda, a globally installed SDK, or a Git LFS checkout for this path.
+**For the Python commands below, work in the directory containing `laptop.py`** (`cd monday` in a Git checkout). All logs are under its `runs/`. The shell commands work in the checkout root and in `monday/`. There is no need for the private Mac simulator, zsh, Conda, a globally installed SDK, a separately installed Codex CLI or a Git LFS checkout.
 
 ## First ten minutes
 
 1. Ask the operator to identify the G1 revision, 29-joint body, hands, available controller, head color feed and approved network adapter. Confirm who owns the stop and what recovery looks like. Check whether uploading individual photos to Codex is permitted. Never collect passwords or sign in on an untrusted laptop.
 2. Run the passive checks below. Collect the Python version and architecture, free space on the Docker disk, GPU and driver, Docker access, actual network interface names and the printed check results. Keep local addresses and preview URLs out of public logs.
-3. If the laptop cannot run this controller, immediately use the camera benchmark or score a lab-operated trial. Avoid spending the session reconfiguring a shared machine. If there is no internet, capture labeled photos locally and use the color baseline. If there's no camera, try the synthetic rehearsal and measure a lab-run walk.
+3. If the laptop cannot run this controller, use the camera benchmark or score a lab-operated trial. Avoid spending the session reconfiguring a shared machine. If there is no internet, capture labeled photos locally and use the color baseline. If there's no camera, try the synthetic rehearsal and measure a lab-run walk.
 4. Keep the operator's existing working setup intact. Do not install drivers, restart Docker, change IP addresses, kill an existing controller or take over the camera without the site's agreement.
 
 ```sh
@@ -73,20 +66,41 @@ Read the warnings from `--check` even when it exits successfully. It verifies th
 
 The tests use synthetic inputs and mocks. Report skips explicitly. The menu runs with Python 3.9+. For the portable controller use local x86-64 Linux. NVIDIA recommends Ubuntu 22.04, an NVIDIA GPU with driver, Docker Engine and NVIDIA Container Toolkit. Docker must work for the normal account with a local Unix socket and GPU access. Budget about 50 GB on the Docker disk including import overhead. Useful individual checks when installed are `nvidia-smi -L`, `docker info`, `ip -br -4 addr` and `df -h`. These commands cannot establish safe control.
 
+## Download and prepare on Linux
+
+Allow time for up to **10.6 GB** of project dependencies, principally the 10.3 GB NVIDIA image. Run this in the same account and folder intended for the lab session. Setup can be completed ahead of the visit with internet and site permission. The robot and camera can stay disconnected.
+
+```sh
+sh monday.sh --setup
+```
+
+The command reports four separate results. It checks the CLI, tests the private MCP Python with a synthetic JPEG, imports or adds camera packages and prepares the controller in an isolated Docker check. Successful setup covers **L → 1**, **m → 1** and **L → 3**. Skip those repeats. Setup does not sign in, change system settings, start the controller, request model inference or establish physical readiness.
+
+| Required resource | Supplied by |
+|---|---|
+| Code, policies, G1 geometry, SDK2 Python subset, guides, replay and test inputs | The branch and its checksum-verified `G1-runtime.zip` |
+| Pinned NVIDIA image | A matching image in local Docker or a verified local cache, otherwise Docker Hub via `docker pull` by digest |
+| Linux Codex CLI, NumPy and OpenCV | Existing compatible installations or downloads pinned in `linux-tools.json` from GitHub and Python package hosting. Use CPython 3.10–3.12 for the pinned wheels. Other Python versions may need the venv and pip fallback. |
+| Isolated MCP server | Private Linux Python and packages from GitHub and Python package hosting pinned in `mcp-linux.json` |
+| GPU driver, local Docker with GPU support, internet, physical equipment, camera access and operator | The lab. For ROS or TeleImager, use the site's matching client environment. SSH to the camera host requires a working color reader there. |
+| Live agent account and image sharing | Visitor sign-in in **L → 2** and explicit lab permission for the chosen images. The setup agent's login is separate. |
+
+**Interrupted connection.** Rerun `sh monday.sh --setup` from the same folder to reuse completed work. Preserve the individual results even when setup exits with an error. A missing GPU can leave a working camera test. A missing CLI can leave the **b** courses available. If a large Docker pull keeps failing, use `sh monday.sh --download` to cache all pinned files in `G1-Image/` at the checkout root, then `sh monday.sh --setup`. The downloader can resume verified files and saved image ranges. It needs about 11 GB extra disk space and registry access. Leave the cache local and untracked. This alternative needs no drive or Mac files. Do not use a moving Docker tag.
+
 ## Prepare and rehearse
 
-From the active kit folder run `sh monday.sh`. Use **L** from the main menu each time to return to laptop setup. Use **q** at a submenu to go back. The opening screen is passive.
+From the active kit folder run `sh monday.sh`. After setup, go to **b → 1** for controller simulation and **L → 2**, then **m → 6 → c** for interactive simulation with permission. Use **L** from the main menu each time to return to laptop setup. Use **q** at a submenu to go back. The opening screen is passive.
 
 | Selection | Meaning and expected result |
 |---|---|
 | **L → 1** | Reuse the pinned Docker image, import the local cache after full verification, or offer an online pull. Verify the small runtime ZIP. Build a separate patched source tree. Test GPU access, imports, the SDK path, both models, 43 actuators, guarded timeouts and option parsing with robot networking disabled. Read the printed `REVIEW.diff` and `decoupled_wbc/control/task_guard.py` with the operator. |
 | **L → 2** | Set up the Linux Codex CLI if missing and sign in for this menu session. The menu creates a temporary `CODEX_HOME` separate from this engineering agent. A login in another shell may be invisible. Quit the main menu normally and sign out in the browser on the borrowed machine. |
-| **L → 3** | If needed, add local OpenCV and NumPy. USB wheels cover Linux x86-64 CPython 3.10, 3.11 and 3.12. The online fallback uses a local virtual environment. Host diagnostics can say ROS or SDK2 is missing while the prepared container has them. |
+| **L → 3** | If needed, add local OpenCV and NumPy. Pinned downloads cover Linux x86-64 CPython 3.10, 3.11 and 3.12. The online fallback uses a local virtual environment. Host diagnostics can say ROS or SDK2 is missing while the prepared container has them. |
 | **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **b → 1** after **L → 1** | Simulate turns, sideways travel and a circle. **b → 3** opens the reports. See A2 for the real workflow. |
 | **L → 9** after **L → 1** | **Measured comparison only.** Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
 | **m → 4 → c** after **L → 1** and **L → 2** | **Measured comparison only.** With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
-| **m → 1** | Verify a real MCP SDK client, stdio server, JPEG round trip and rejection of a replay action. No model or robot call. The USB cache supplies Python 3.11 and dependencies. A Git-only copy offers a pinned download of about 50 MB. |
+| **m → 1** | Verify a real MCP SDK client, stdio server, JPEG round trip and rejection of a replay action. No model or robot call. Setup provides the private Python 3.11 runtime and dependencies. The menu can also fetch them separately with permission. |
 | **m → 2 → c** after opening a feed | Start the actual Codex CLI participant with observation tools only. Verify the MCP audit has a task, an observation and the matching head JPEG. First try **2** for replay, then **1** for the real stream. Authorize one photo per trial. |
 | **2**, then **4** | Replay six simulated views. For one current frame choose local color first. Codex requires specific permission to send one image. This replay cannot authorize motion. |
 | **a → 3** | Run the accelerated command rehearsal, including simulated tracking, grip and release feedback. It exercises the software without a robot or a real dynamics loop. |
@@ -271,7 +285,7 @@ Paths in this section are relative to the working kit unless explicitly marked a
 
 1. `mcp_runtime.py` checks the hashes in `mcp-linux.json`, then unpacks a private x86-64 Linux CPython 3.11 and wheels under `runs/laptop/`. Files come from `G1-Image/tools/mcp/` or an approved download. The launcher, MCP server and NVIDIA container each use their own Python. Use a writable local disk that allows execution and Unix sockets. No system installation is needed for MCP.
 2. `mcp_agent.py` starts one ephemeral `codex exec` under the session login, in a temporary working directory, with user configuration ignored and shell, browser and other integrations disabled. It registers only `unitree-g1-lab` by command-line configuration. It uses native tool responses, with no image argument or text-only classification schema. In **m → 3**, camera consent explicitly allows the two named proposal tools in this run because exec cannot show a second interactive CLI permission prompt. The server accepts at most one decision. Neither tool can supply operator input.
-3. `mcp_stdio.py` loads `src/unitree_g1_mcp/` from the repository or the packaged USB copy. The same `server.build`, `contracts.catalog`, strict argument validation, image blocks and `Audit` used for simulation now support `PhysicalSession` in `physical.py`. `get_task` describes the layout and mode. `observe` returns a JPEG, sequence, capture time and single-use observation ID. In planning mode `plan_grasp(observation_id, cue, can_xy, paper_xy)` supplies image points. Only transfer mode has `pick_and_place(observation_id, cue)`. Either mode can `hold(observation_id, cue)`. No joint vectors, walking, raw DDS or release calls are exposed to the model. The simulation entry point and Mac `./pilot` remain separate.
+3. `mcp_stdio.py` loads `src/unitree_g1_mcp/` from the repository or the standalone kit. The same `server.build`, `contracts.catalog`, strict argument validation, image blocks and `Audit` used for simulation now support `PhysicalSession` in `physical.py`. `get_task` describes the layout and mode. `observe` returns a JPEG, sequence, capture time and single-use observation ID. In planning mode `plan_grasp(observation_id, cue, can_xy, paper_xy)` supplies image points. Only transfer mode has `pick_and_place(observation_id, cue)`. Either mode can `hold(observation_id, cue)`. No joint vectors, walking, raw DDS or release calls are exposed to the model. The simulation entry point and Mac `./pilot` remain separate.
 4. `mcp_link.py` connects to a one-use Unix socket inside the shared `runs/bridge/` directory. The task panel creates a planning invitation only after the heartbeat check, fixed camera pose and measured setup. A transfer invitation needs an operator-verified empty sweep. Invitations are distinct and each accepts at most one connection. An invitation lasts 180 s and is tied to the camera session and controller epoch. The approved sources are SSH, local head camera and raw ROS. The 25 s image deadline is separate. A request sends the decision, short cue, frame metadata and original JPEG, plus two points for planning only. It never queues an executable choice on disk. Keep this directory private on a trusted machine. Local processes using the same account share the trust boundary.
 5. `tasks.Session.attempt` runs the same local checks and guarded execution as the supervised classifier trial. It monitors the connection during streaming. A detected disconnect requests an abort. The model cannot steer individual phases. A completed receipt triggers an attempt to obtain a different fresh head image at least three seconds later. If no image is available, report that explicitly. A picture cannot establish continuous stability or a preceding lift.
 6. Preserve `runs/mcp/<run>/events.jsonl`, the JPEGs named by their SHA-256 digests and `report.txt`. Match the action request ID to `decision.id` in `runs/tasks/<trial>/trial.json`, the trace and `mcp_request` on the scorecard. The MCP run folder, observation ID, action request ID and controller run ID are different. If no action response exists, check error events, the operator and controller logs. No retry on an uncertain result.
@@ -282,8 +296,8 @@ For an isolated source checkout with the project dependencies installed, run `uv
 
 - Pinned NVIDIA source revision `1e1ec4f5f27e6c3e03048f693bd7c60cce04afda`. The project calls this Decoupled WBC Balance/Walk pair SONIC-Gear. A different SONIC tracker or the factory walking mode cannot consume these task packets.
 - `G1-runtime.zip` SHA-256 is `773b15021ca764f4209853ae50a0b1135029243a17c9e35e7af1cb2a708c7c82`. It includes the controller subset, both ONNX policies, meshes, SDK2 Python files, licenses and notices. See `prepare.py` and `gear_ros.WEIGHTS` for model checks. Use the pinned build.
-- `offline_image.py` validates the 10.3 GB compressed image and supports Docker's two image ID conventions. If the USB image is missing, L → 1 can offer the same pull. With laptop-owner permission, the explicit prefetch is `docker pull nvgear/gr00t_wbc@sha256:729f75e342b21b261cd6fa55a1b39d852efb3df6b8f1217728df6165167715d4`. A registry-only cache can be resumed from the kit with `python3 -B cache_image.py ../G1-Image`. No Docker change occurs during caching.
-- To rebuild all USB files from the repository root, use `python3 -B tools/build_transfer.py runs/transfer --download`. It downloads the image and pinned Linux packages, checks their hashes and packages source without session logs. Use a fresh destination. Omitting `--download` produces a small kit, or reuses an existing verified G1-Image there. The Linux CLI and camera wheels live in `G1-Image/tools`. The CLI needs internet and a trusted account for live requests.
+- `offline_image.py` validates the 10.3 GB compressed image and supports Docker's two image ID conventions. A normal Git setup pulls by digest when the image is absent. With laptop-owner permission, the explicit prefetch is `docker pull nvgear/gr00t_wbc@sha256:729f75e342b21b261cd6fa55a1b39d852efb3df6b8f1217728df6165167715d4`. A registry-only cache can be resumed from the kit with `python3 -B cache_image.py ../G1-Image`. No Docker change occurs during caching.
+- For a separate archival export only, from the repository root use `python3 -B tools/build_transfer.py runs/transfer --download`. It downloads the image and pinned Linux packages, checks their hashes and packages source without session logs. Use a fresh destination. Omitting `--download` produces a small kit, or reuses an existing verified G1-Image there. The Linux CLI and camera wheels live in `G1-Image/tools`. The CLI needs internet and a trusted account for live requests.
 - Offline preparation on macOS verified all 36 Docker layers, the archive stream, both models with synthetic input, and software checks for late, missing and reordered updates. In one separate MuJoCo example 10 cm commanded yielded 7.6 cm forward. Another 50 cm commanded yielded 43.1 cm forward and 3.2 cm right with roughly 6° heading error. These are single simulated examples. The earlier right-hand bottle grasp could saturate the thumb in simulation. No Linux GPU launch, live head-to-Codex round trip, physical stop or physical grasp was verified before the lab.
 
 ### Troubleshooting order
@@ -303,7 +317,7 @@ Use main menu **9** for `runs/benchmarks/scores.csv` and inspect the per-attempt
 - `runs/photos/<session>/` holds selected pictures, answers and task intent decisions. `runs/bridge/` is transient. Only use photos with lab permission.
 - `runs/probe-*.json` or `runs/listen-*.json` contain read-only telemetry counts. Standard station recordings use `runs/trials/`. Use `python3 -B field.py ledger runs/trials` for those recordings.
 - `runs/tasks/<UTC>-<mode>-<kind>/` contains `trial.json`, `trace.json`, saved views where applicable for motion trials. Planning folders contain `decision.json`, `head.jpg` and, on success, `profile.json` with simulated records. Match `plan_id` to the planning request ID and keep it distinct from the loaded request ID. Review requested versus applied speed, timing gaps, peak tilt, yaw change, measured left joints, effort, grip and abort reason. The applied speed is a controller command. Use tape or independent observations for ground travel. A missing trace after interruption is an unknown outcome.
-- Record Git revision or USB ZIP checksum, staged signature, body and hand revision, software versions, source, lighting, fixture, units, stop readiness, trial counts, failures, physical measurements, operator assistance and any changes. Use approved storage. Keep robot images, logins, logs, private addresses, trial data and calibrations out of Git. Sign out of the browser and close the camera menu normally after the operator has safely ended control.
+- Record Git revision or branch ZIP checksum, staged signature, body and hand revision, software versions, source, lighting, fixture, units, stop readiness, trial counts, failures, physical measurements, operator assistance and any changes. Use approved storage. Keep robot images, logins, logs, private addresses, trial data and calibrations out of Git. Sign out of the browser and close the camera menu normally after the operator has safely ended control.
 
 Suggested final record for each trial
 

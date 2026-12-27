@@ -104,7 +104,7 @@ def stream_image(folder, meta, blobs, out):
 
 def load(folder):
     meta, blobs = manifest(folder, full=True)
-    print("Importing the verified NVIDIA image into Docker. Leave the drive connected.", flush=True)
+    print("Importing the verified NVIDIA image into Docker.", flush=True)
     with subprocess.Popen(["docker", "image", "load"], stdin=subprocess.PIPE) as p:
         with p.stdin as out:
             stream_image(folder, meta, blobs, out)
@@ -116,7 +116,7 @@ if __name__ == "__main__":
 
     try:
         root = Path(sys.argv[1]) if len(sys.argv) > 1 else find_folder()
-        check(root is not None, "Put G1-Image beside the extracted G1-Monday folder")
+        check(root is not None, "Run sh monday.sh --download to cache the image")
         meta, blobs = manifest(root, True)
         print(
             "All image files verified.",

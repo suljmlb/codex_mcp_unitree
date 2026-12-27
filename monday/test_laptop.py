@@ -28,6 +28,11 @@ class LaptopTests(unittest.TestCase):
             self.assertEqual(len(signature), 64)
             self.assertIn("guard.step", (tree / "reviewed/REVIEW.diff").read_text())
             self.assertTrue((tree / "original/Notice.txt").is_file())
+            # The isolated container imports laptop.py from the staged files alone.
+            for name in ("linux-tools.json", "mcp-linux.json"):
+                self.assertEqual(
+                    (tree / "kit" / name).read_bytes(), (laptop.ROOT / name).read_bytes()
+                )
             self.assertFalse((tree / "reviewed/MISSING_ASSETS.txt").exists())
             self.assertTrue(
                 (

@@ -4,8 +4,8 @@ Read [HANDOFF.md](HANDOFF.md) first. You are helping the lab operator set up and
 
 ## Start disconnected
 
-1. Use one working copy. In Git, confirm `git status -sb` shows `physical_benchmark` and record `git rev-parse HEAD`. If the USB launcher already printed a working folder, use that folder instead. Preserve any existing runs.
-2. In the directory containing this file, run the commands below as a normal user. The subshell selects `monday/` in Git or stays in the extracted USB kit. The checks use local files, test sockets and synthetic inputs.
+1. Use one working copy. In Git, confirm `git status -sb` shows `physical_benchmark` and record `git rev-parse HEAD`. For a GitHub ZIP use its extracted top folder. No external drive is expected. Preserve any existing runs.
+2. In the directory containing this file, run the commands below as a normal user. The subshell selects `monday/` in Git or stays in a standalone kit. The checks use local files, test sockets and synthetic inputs.
 
    ```sh
    sh monday.sh --check
@@ -14,7 +14,9 @@ Read [HANDOFF.md](HANDOFF.md) first. You are helping the lab operator set up and
    ```
 
 3. Read the printed warnings even if the command succeeded. Report the active folder, missing laptop prerequisites, test failures or skips, and the next disconnected check for **each** experiment. Distinguish simulation, camera-only and physical readiness.
-4. Open `sh monday.sh` in one terminal. Keep it open. The kit folder containing `laptop.py` also contains the guides below, `TASKS.md` for the operator and the private `runs/` directory. Use the pinned runtime and the adjacent `G1-Image` cache if available. Keep the lab's network, drivers and existing controller intact.
+4. With the site's permission for downloads and local Docker, run **`sh monday.sh --setup`**. It prepares both paths and runs the isolated controller and local MCP checks without connecting to a camera or robot. Up to 10.6 GB will come from Docker Hub, GitHub and Python package hosting. Rerun to reuse completed work. If the network drops repeatedly, `sh monday.sh --download` can resume a separate local cache before setup. Keep the lab's network, drivers and existing controller intact.
+5. After setup, open `sh monday.sh` in one terminal. Keep it open. Setup covers **L → 1**, **m → 1** and the local camera packages. Proceed to **b → 1** for the seven simulations. The live participant uses a separate login through **L → 2**. The folder containing `laptop.py` also contains the guides below, `TASKS.md` for the operator and private `runs/` data.
+6. Only the empty red Coca-Cola can and one green A4 sheet come with the visitor. The lab supplies the robot, operator, supported test area, table, computer, internet and wired link. No USB drive, marker, placement guide or measuring tools are required.
 
 ## Preserve the experiment
 

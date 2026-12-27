@@ -1,13 +1,11 @@
 """Build the Monday USB folder from an allowlist. No robot, Docker or system install."""
 
 import argparse
-import json
 import shutil
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from urllib.request import urlopen
 
 PROJECT = Path(__file__).resolve().parents[1]
 KIT = PROJECT / "monday"
@@ -19,40 +17,6 @@ import mcp_runtime  # noqa: E402
 import offline_image  # noqa: E402
 from laptop import ARCHIVE, check_kit  # noqa: E402
 from vision import check  # noqa: E402
-
-
-def download_url(name):
-    if name == linux_tools.BINARY + ".tar.gz":
-        return "https://github.com/openai/codex/releases/download/rust-v0.180.0/" + name
-    package, version = name.split("-")[:2]
-    url = f"https://pypi.org/pypi/{package}/{version}/json"
-    with urlopen(url, timeout=45) as src:
-        files = json.load(src)["urls"]
-    return next(
-        f["url"]
-        for f in files
-        if f["filename"] == name and f["digests"]["sha256"] == linux_tools.PINNED[name]
-    )
-
-
-def packages(folder, download):
-    tools = folder / "tools"
-    if download:
-        tools.mkdir(exist_ok=True)
-    for name, expected in linux_tools.PINNED.items():
-        dest = tools / name
-        if not dest.is_file() and download:
-            print("Fetching", name, flush=True)
-            with tempfile.TemporaryDirectory(dir=tools) as tmp:
-                part = Path(tmp) / name
-                with urlopen(download_url(name), timeout=120) as src, part.open("wb") as out:
-                    shutil.copyfileobj(src, out, 512 * 1024)
-                check(offline_image.digest(part) == expected, "Unexpected download " + name)
-                part.rename(dest)
-        if dest.is_file():
-            check(offline_image.digest(dest) == expected, "Damaged file " + name)
-        else:
-            print("Optional package absent", name)
 
 
 def build(dest, download=False):
@@ -68,7 +32,7 @@ def build(dest, download=False):
     elif cache.exists():
         offline_image.manifest(cache, full=True)
     if cache.exists():
-        packages(cache, download)
+        linux_tools.cache_tools(cache / "tools", download)
         if download or (cache / "tools/mcp").is_dir():
             mcp_runtime.files(cache / "tools/mcp", download)
         else:
@@ -83,6 +47,7 @@ def build(dest, download=False):
         KIT / "episode.html",
         KIT / "gait.html",
         KIT / "mcp-linux.json",
+        KIT / "linux-tools.json",
         ARCHIVE,
         KIT / "G1-Green-A4.pdf",
         KIT / "can-example.jpg",

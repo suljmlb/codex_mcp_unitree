@@ -2,7 +2,37 @@
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
-[Print the scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
+[Optional digital scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
+
+## Start on the lab laptop
+
+**Bring only one empty, undented red Coca-Cola can and a green A4 sheet.** No USB drive, additional printout, marker or measuring tools are required for the two main benchmarks. The lab provides the laptop, internet, G1, wired connection, head camera, table and supervised test area.
+
+From a normal Linux account with permission to use Docker and download the dependencies, run
+
+```sh
+git clone --depth 1 --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
+cd codex_mcp_unitree
+sh monday.sh --setup
+sh monday.sh
+```
+
+Without Git, [download the branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip), extract it on a writable local disk and run the two `sh` commands in its top folder. To reopen the same menu later, use just `sh monday.sh`.
+
+**To start with the Linux coding agent**, run `sh monday.sh --agent` from the checkout. It can download the CLI into this project if needed. Sign in on the trusted laptop and give the agent this request.
+
+> Read AGENTS.md and HANDOFF.md. Run the disconnected checks and set up both benchmarks from GitHub. Help me rehearse in simulation. Leave camera sharing, physical startup and movement approvals to the operator.
+
+**Allow time for the first download.** The branch includes the code, models, robot geometry, SDK files, browser views and guides. Setup fetches up to 10.6 GB from Docker Hub, GitHub and Python package hosting, including the pinned 10.3 GB NVIDIA image. At 100 Mbps a full download takes about 14 minutes under ideal conditions, plus time to unpack and check the software. The lab can run setup ahead of time under the same account, without a G1 or a Codex login.
+
+| Command | Effect |
+|---|---|
+| `sh monday.sh --check` | Passive laptop and file inventory. Read all warnings even if the file check succeeds. |
+| `sh monday.sh --setup` | Prepare or reuse the CLI, private MCP Python, camera packages and controller. Run the synthetic MCP test and isolated GPU, model and guard checks. No login, camera access or robot control. |
+| `sh monday.sh` | Open the menu. Use **b → 1** for controller simulation or **L → 2** then **m → 6** for live Codex in simulation with image permission. |
+| `sh monday.sh --download` | Optional resumable cache for unreliable networks. Rerun to resume, then use `--setup`. Needs about 11 GB extra space. Skip this on a normal setup. |
+
+**Lab prerequisites.** Use x86-64 Linux with Python 3.10–3.12 recommended, an NVIDIA GPU and driver, local Docker Engine with GPU access, NVIDIA Container Toolkit and about 50 GB free on Docker's disk. The menu starts on Python 3.9+. The launcher leaves system drivers and networking to the lab. [NVIDIA setup](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
 
 ## Choose the benchmark
 
@@ -11,28 +41,7 @@
 | [Live Codex over MCP](monday/LIVE_CODEX.md) | Stays in place. One agent attempts to move a red Coca-Cola can onto green A4 paper using fresh head RGB. | **m → 1** tests MCP locally. **L → 1**, **L → 2**, then **m → 6** for interactive simulation with internet and consent. | [Section B](monday/TASKS.md#live-rgb) · operator `check → park → live`, then **m → 5** |
 | [SONIC-Gear only](monday/SONIC_GEAR.md) | Turns 180° or 360° in place, walks sideways 1 m left / 2 m right / 1 m left or walks a circle. | **L → 1**, then **b → 1** for all seven cases including short checks. **b → 3** opens replays. | [Section A2](monday/TASKS.md#controller-courses) · operator `check`, camera **b → 2**, operator `routes` |
 
-**Start the Linux coding agent in the checkout root or the printed USB working directory.** You can paste this request.
-
-> Read AGENTS.md and HANDOFF.md. Check this laptop without connecting to the robot. Report which prerequisites are available for each benchmark and help me run both simulations. Leave physical startup and confirmations to the lab operator.
-
-## Start on Linux
-
-From a fresh checkout, run the following commands. If already on the branch, run the last two lines.
-
-```sh
-git clone --single-branch --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
-cd codex_mcp_unitree
-sh monday.sh --check
-sh monday.sh
-```
-
-**Using the prepared USB drive?** Open a terminal next to `START-HERE.txt` and run `sh monday.sh` there instead. It creates a private working copy. Use one working folder throughout the session. To use the Git checkout with the USB cache, link the drive's `G1-Image` into the repository root as described in [the handoff](HANDOFF.md#choose-one-working-folder).
-
-Opening the menu checks the computer. It sends no images or commands. Python 3.9+ starts the menu. The bundled Linux camera wheels on the USB cover CPython 3.10–3.12. For this controller use an x86-64 Linux computer with an NVIDIA GPU, driver, local Docker Engine and NVIDIA Container Toolkit. Allow about 50 GB on Docker's disk. [NVIDIA setup](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
-
-**What comes from where.** Git includes the controller source subset, both policies, G1 assets, MCP server, guides, tests and browser viewers. The 10.3 GB NVIDIA image and optional Linux tools are outside Git. Bring the complete USB folder to avoid large downloads. **L → 1** looks for the pinned local image or USB cache before offering a download. The laptop can run the controller without a prior NVIDIA installation on the G1.
-
-**Read the warnings from `--check`.** It verifies the runtime ZIP checksum and checks for both sets of benchmark files. A successful file check cannot establish GPU access inside Docker, camera availability or robot readiness. **L → 3** supplies optional host camera packages. For the physical paths, use **1** to open a live head source and **t** to check frame continuity. Leave that terminal open. With permission, **m → 2** tests a single observation without motion tools.
+A successful `--setup` covers **L → 1**, **m → 1** and the local camera packages. Only sign in with **L → 2** for the separate vision participant. For hardware, **1** opens a head feed and **t** checks continuity. Leave that terminal open. With permission, **m → 2** tests one observation without motion tools.
 
 **Physical validation is outstanding.** The controller can change robot mode and move fingers on startup. A trained operator must review the controller changes, verify in isolated simulation, provide physical support and independently test stopping before any real trial. Read [the operator guide](monday/TASKS.md) before using the physical panels. Closing the camera menu cannot stop the G1.
 
@@ -63,7 +72,7 @@ Open a downloaded replay in a browser. Each linked example uses the pinned ONNX 
 
 | Path | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) · [HANDOFF.md](HANDOFF.md) | Brief startup instructions and full standalone Linux briefing. Both travel in the extracted USB kit. |
+| [AGENTS.md](AGENTS.md) · [HANDOFF.md](HANDOFF.md) | Linux setup agent instructions and standalone briefing. |
 | [SONIC_GEAR.md](monday/SONIC_GEAR.md) · [LIVE_CODEX.md](monday/LIVE_CODEX.md) · [TASKS.md](monday/TASKS.md) | Separate experiment guides and the operator procedure. |
 | [gait.py](monday/gait.py) · [gait_run.py](monday/gait_run.py) · [gait_sim.py](monday/gait_sim.py) · [gait_report.py](monday/gait_report.py) | Controller courses, robot feedback, isolated physics and scoring. |
 | [monday/](monday/) | Active launcher, head RGB inputs, decision logic, controller preparation, command guard, measurements and offline tests. |
@@ -71,6 +80,7 @@ Open a downloaded replay in a browser. Each linked example uses the pinned ONNX 
 | [live_launcher.py](monday/live_launcher.py) · [episode_log.py](monday/episode_log.py) · [episode.html](monday/episode.html) | Local monitor, recordings and offline playback. |
 | [physical.py](src/unitree_g1_mcp/physical.py) · [mcp_agent.py](monday/mcp_agent.py) · [mcp_link.py](monday/mcp_link.py) | Observation and measured comparison tools, shared CLI launcher and one-use connection. The standard simulator entry point is unchanged. |
 | [monday/G1-runtime.zip](monday/G1-runtime.zip) | Pinned NVIDIA source subset, models, G1 geometry, Unitree SDK2 Python files and licenses. The launcher verifies and stages this archive. |
+| [linux-tools.json](monday/linux-tools.json) · [mcp-linux.json](monday/mcp-linux.json) · [offline_image.py](monday/offline_image.py) | Pinned Linux package URLs, checksums and NVIDIA image identity. |
 | [tools/build_transfer.py](tools/build_transfer.py) | Rebuild the portable folder. The 10.3 GB Docker image and optional Linux downloads are cached outside Git. A clone can fetch them on demand. |
 | [SIMULATION.md](SIMULATION.md) · [src/](src/) · [scripts/](scripts/) · [tests/](tests/) | Simulation MCP server, original experiments, Mac runtime and offline contract tests inherited from [main](https://github.com/suljmlb/codex_mcp_unitree/tree/main). |
 | [docs/](docs/) · [output/](output/) · [archive/](archive/) | Experiment history, printable materials and earlier prototypes. Use the current instructions above for the lab. |
@@ -86,4 +96,4 @@ python3 -B monday/rehearse_tasks.py
 
 The source kit keeps photos, local setup files and scores under `monday/runs/`. Keep them private. Tests report skips if optional packages are missing. The separate MCP test suite uses Python 3.11 and `uv sync --locked` followed by `uv run pytest -q`.
 
-To build a new USB folder from this branch on macOS or Linux, run `python3 tools/build_transfer.py runs/transfer --download`. Without `--download` it builds the small kit and can reuse an existing `runs/transfer/G1-Image`. The included third-party files retain their license terms and notices inside the runtime archive.
+Optional archival export only. To build a separate transfer folder on macOS or Linux, run `python3 tools/build_transfer.py runs/transfer --download`. Without `--download` it builds the small kit and can reuse an existing `runs/transfer/G1-Image`. The included third-party files retain their license terms and notices inside the runtime archive.

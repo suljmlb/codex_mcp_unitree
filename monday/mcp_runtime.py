@@ -9,8 +9,8 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
-from urllib.request import urlopen
 
+from linux_tools import fetch
 from offline_image import digest, find_folder
 from vision import ROOT, check
 
@@ -23,17 +23,11 @@ def files(folder, allow_download):
     result = {}
     for name, (url, expected) in PACKAGES.items():
         path = folder / url.rsplit("/", 1)[-1]
-        if not path.is_file():
-            check(allow_download, "Missing MCP file " + name)
-            print("Downloading pinned MCP dependency", name, flush=True)
-            folder.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=folder) as tmp:
-                part = Path(tmp) / path.name
-                with urlopen(url, timeout=100) as src, part.open("wb") as out:
-                    shutil.copyfileobj(src, out, 512 * 1024)
-                check(digest(part) == expected, "Wrong download " + name)
-                part.rename(path)
-        check(digest(path) == expected, "Damaged MCP package " + name)
+        if allow_download:
+            fetch(path, url, expected)
+        else:
+            check(path.is_file(), "Missing MCP file " + name)
+            check(digest(path) == expected, "Damaged MCP package " + name)
         result[name] = path
     return result
 
@@ -71,7 +65,11 @@ def runtime(permit):
     if platform.system() == "Linux" and platform.machine() in ("amd64", "x86_64"):
         if not dest.exists():
             cache = find_folder()
-            if cache and (cache / "tools/mcp").is_dir():
+            cache_ready = cache and all(
+                (cache / "tools/mcp" / url.rsplit("/", 1)[-1]).is_file()
+                for url, _ in PACKAGES.values()
+            )
+            if cache_ready:
                 packages = files(cache / "tools/mcp", False)
             else:
                 check(

@@ -1,25 +1,64 @@
 """Portable Linux utilities for a fresh lab account. The kit never installs system packages."""
 
+import json
 import platform
 import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from urllib.request import urlopen
 
 from offline_image import digest, find_folder
-from vision import check
+from vision import ROOT, check
 
-PINNED = {
-    "codex-x86_64-unknown-linux-musl.tar.gz": "5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008",
-    "numpy-1.26.4-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "ffa75af20b44f8dba823498024771d5ac50620e6915abac414251bd971b4529f",
-    "numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "666dbfb6ec68962c033a450943ded891bed2d54e6755e35e5835d63f4f6931d5",
-    "numpy-1.26.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "675d61ffbfa78604709862923189bad94014bef562cc35cf61d3a07bba02a7ed",
-    "opencv_python_headless-4.11.0.86-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "0e0a27c19dd1f40ddff94976cfe43066fbbe9dfbb2ec1907d66c19caef42a57b",
-}
+DOWNLOADS = json.loads((ROOT / "linux-tools.json").read_text())
+PINNED = {name: sha for name, (url, sha) in DOWNLOADS.items()}
 BINARY = "codex-x86_64-unknown-linux-musl"
+
+
+def fetch(path, url, expected):
+    """Publish only verified files. A second run reuses completed downloads."""
+    if path.is_file() and digest(path) == expected:
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(3):
+        print("Downloading", path.name, flush=True)
+        try:
+            with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+                part = Path(tmp) / path.name
+                with urlopen(url, timeout=120) as src, part.open("wb") as dst:
+                    progress = 8 * 1024 * 1024
+                    while block := src.read(512 * 1024):
+                        dst.write(block)
+                        if dst.tell() >= progress:
+                            print("  Received", dst.tell() // 1048576, "MiB", flush=True)
+                            progress += 8 * 1024 * 1024
+                    if src.headers.get("Content-Length") and dst.tell() != int(
+                        src.headers["Content-Length"]
+                    ):
+                        raise OSError("Incomplete download")
+                check(digest(part) == expected, "Download checksum mismatch for " + path.name)
+                part.replace(path)
+            return path
+        except OSError as exc:
+            if attempt == 2:
+                raise RuntimeError(f"Could not download {path.name}: {exc}") from exc
+            print("  Retrying interrupted download", path.name, flush=True)
+            time.sleep(2**attempt)
+
+
+def cache_tools(folder, download):
+    for name, (url, expected) in DOWNLOADS.items():
+        dest = folder / name
+        if download:
+            fetch(dest, url, expected)
+        elif dest.is_file():
+            check(digest(dest) == expected, "Damaged file " + name)
+        else:
+            print("Optional package absent", name)
 
 
 def available(filename):
@@ -43,19 +82,7 @@ def install_cli(work):
     folder = work / "cli/bin"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        archive = available(name)
-        if not archive:
-            print("Downloading the official Linux CLI 0.180.0", flush=True)
-            archive = Path(tmp) / name
-            with (
-                urlopen(
-                    "https://github.com/openai/codex/releases/download/rust-v0.180.0/" + name,
-                    timeout=90,
-                ) as src,
-                archive.open("wb") as dst,
-            ):
-                shutil.copyfileobj(src, dst)
-            check(digest(archive) == PINNED[name], "CLI hash mismatch")
+        archive = available(name) or fetch(work / "packages" / name, *DOWNLOADS[name])
         path = Path(tmp) / "codex"
         with tarfile.open(archive, "r:gz") as tar:
             member = next(
@@ -68,7 +95,7 @@ def install_cli(work):
         path.replace(folder / "codex")
 
 
-def packages():
+def packages(download_to=None):
     if (
         platform.system() != "Linux"
         or platform.machine() != "x86_64"
@@ -84,6 +111,10 @@ def packages():
     if len(names) != 2:
         return []
     paths = [available(name) for name in names]
+    if download_to is not None:
+        return [
+            path or fetch(download_to / name, *DOWNLOADS[name]) for path, name in zip(paths, names)
+        ]
     return paths if all(paths) else []
 
 

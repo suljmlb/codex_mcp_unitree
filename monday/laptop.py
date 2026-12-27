@@ -136,6 +136,7 @@ def check_kit(root):
         system0 = root.parent / "scripts/system0.py"
     files = """
         G1-runtime.zip TASKS.md g1.py launcher.py preview.html tasks.py task_guard.py
+        linux-tools.json linux_tools.py cache_image.py offline_image.py
         gear_ros.py stage_guard.py can_arm.py can_sim.py can_benchmark.py can-example.jpg
         SONIC_GEAR.md gait.py gait_run.py gait_sim.py gait_monitor.py gait_report.py gait.html
         LIVE_CODEX.md mcp-linux.json mcp_stdio.py mcp_agent.py mcp_runtime.py mcp_link.py
@@ -178,8 +179,8 @@ def checked_tree():
             shutil.copyfile(p, app / p.name)
         if not (app / "system0.py").exists():
             shutil.copyfile(ROOT.parent / "scripts/system0.py", app / "system0.py")
-        shutil.copyfile(ROOT / "can-example.jpg", app / "can-example.jpg")
-        shutil.copyfile(ROOT / "gait.html", app / "gait.html")
+        for name in ("linux-tools.json", "mcp-linux.json", "can-example.jpg", "gait.html"):
+            shutil.copyfile(ROOT / name, app / name)
         (app / "runs").mkdir()
         for name in ("virtual", "episodes"):
             (app / "runs" / name).mkdir()
@@ -461,7 +462,7 @@ def open_panel(role, mode):
 
 
 def enable_vision():
-    wheels = linux_tools.packages()
+    wheels = linux_tools.packages(WORK / "packages")
     if wheels:
         directory = str(linux_tools.unpack_wheels(WORK, wheels))
     else:
@@ -539,13 +540,118 @@ def menu():
         open_panel("controller" if choice in "56" else "tasks", "real" if choice in "68" else "sim")
 
 
+def download():
+    """Optional resumable download only. No Docker or robot access."""
+    import cache_image
+    import mcp_runtime
+
+    check_kit(ROOT)
+    cache = ROOT.parent / "G1-Image"
+    check(not cache.is_symlink(), "Use a local checkout without a linked G1-Image for downloads.")
+    print("Caching about 10.6 GB in", cache, flush=True)
+    cache_image.Registry().run(cache)
+    linux_tools.cache_tools(cache / "tools", True)
+    mcp_runtime.files(cache / "tools/mcp", True)
+    print("Verified Linux downloads. On the lab laptop run sh monday.sh --setup.")
+
+
+def ensure_cli():
+    if "--ignore-user-config" not in capture("codex", "exec", "--help"):
+        linux_tools.install_cli(WORK)
+    check(
+        "--ignore-user-config" in capture("codex", "exec", "--help"),
+        "Codex CLI cannot run. Check that the working disk allows execution.",
+    )
+    print("Codex executable", shutil.which("codex"))
+
+
+def engineering_agent():
+    """Open ordinary interactive Codex at the handoff, separate from the MCP participant."""
+    check(os.getuid() != 0, "Run as the normal lab account without sudo.")
+    project = ROOT if (ROOT / "HANDOFF.md").is_file() else ROOT.parent
+    check((project / "AGENTS.md").is_file(), "Open the full physical_benchmark checkout.")
+    with tempfile.TemporaryDirectory(prefix="g1-engineering-") as home:
+        os.environ["CODEX_HOME"] = home
+        ensure_cli()
+        print("Opening the setup agent. Use your own login and sign out in the browser afterward.")
+        subprocess.run(["codex"], cwd=project, check=True)
+
+
+def setup():
+    """Prepare independent paths without opening a camera, signing in or starting control."""
+    import mcp_runtime
+
+    check_kit(ROOT)
+    check(
+        platform.system() == "Linux" and platform.machine() == "x86_64",
+        "Run --setup on the x86-64 Linux lab computer. Use --check for a passive inventory.",
+    )
+    check(os.getuid() != 0, "Run as the normal lab account without sudo.")
+    print(
+        "Preparing this checkout. Up to 10.6 GB of downloads. No physical connection.", flush=True
+    )
+
+    def mcp():
+        python = mcp_runtime.runtime(lambda _: True)
+        subprocess.run(
+            [python, "-I", "-B", str(mcp_runtime.SERVER), "--check"], timeout=45, check=True
+        )
+
+    def camera():
+        if not has_vision():
+            enable_vision()
+
+    # A missing driver must not prevent the local MCP check. A failed CLI
+    # download must not prevent the controller-only simulation path.
+    problems = []
+    for name, action in (
+        ("Codex CLI", ensure_cli),
+        ("MCP loopback", mcp),
+        ("Camera packages", camera),
+        ("Controller", lambda: prepare(lambda: True, lambda: True)),
+    ):
+        print("Checking", name, flush=True)
+        try:
+            action()
+        except Exception as exc:
+            problems.append(f"{name} • {exc}")
+            print("CHECK", problems[-1], flush=True)
+        else:
+            print("PASS", name, flush=True)
+    if problems:
+        raise RuntimeError(
+            "Setup incomplete. Fix the listed items and rerun sh monday.sh --setup. "
+            "Use sh monday.sh for available tests.\n" + "\n".join(problems)
+        )
+    print("Software checks passed. Run sh monday.sh for the menu.")
+    print("b → 1 simulates courses. For live Codex, sign in with L → 2 before m → 6.")
+    print("Camera, login, graphics and physical operation still need verification.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument("--panel", nargs=2, metavar=("ROLE", "MODE"))
-    parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--listen", nargs=2, help=argparse.SUPPRESS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Inspect laptop and files only")
+    mode.add_argument(
+        "--setup", action="store_true", help="Linux setup and isolated checks (up to 10.6 GB)"
+    )
+    mode.add_argument(
+        "--download",
+        action="store_true",
+        help="Cache all Linux downloads with resume, without Docker",
+    )
+    mode.add_argument(
+        "--agent",
+        action="store_true",
+        help="Open the interactive setup agent (downloads the CLI if missing)",
+    )
+    mode.add_argument("--panel", nargs=2, metavar=("ROLE", "MODE"))
+    mode.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--listen", nargs=2, help=argparse.SUPPRESS)
     flags = parser.parse_args()
+    if flags.download:
+        download()
+        return
     if flags.inside:
         inside()
         return
@@ -572,10 +678,16 @@ def main():
         input("Panel closed. Press Enter to dismiss > ")
         return
     os.environ["PATH"] = str(WORK / "cli/bin") + os.pathsep + os.environ.get("PATH", "")
+    if flags.agent:
+        engineering_agent()
+        return
     local = WORK / ("vision-" + sys.implementation.cache_tag)
     if local.is_dir():
         activate(str(local))
     status()
+    if flags.setup:
+        setup()
+        return
     if flags.check:
         check_kit(ROOT)
         return

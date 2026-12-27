@@ -1,14 +1,15 @@
 # G1 on Monday, 28 December
 
-**Choose [live Codex over MCP](LIVE_CODEX.md) or [SONIC-Gear only](SONIC_GEAR.md).** Read [TASKS.md](TASKS.md) with the operator before hardware. The Linux engineering agent should read `HANDOFF.md` in the repository root or inside the extracted USB kit.
+**Choose [live Codex over MCP](LIVE_CODEX.md) or [SONIC-Gear only](SONIC_GEAR.md).** Read [TASKS.md](TASKS.md) with the operator before hardware. The Linux engineering agent should read `HANDOFF.md` at the top of the downloaded project.
 
-From Git use the checkout root or this directory. From USB open the transfer folder beside `START-HERE.txt` once. If you have only the small ZIP, extract it and use the `G1-Monday` folder. Run
+From the `physical_benchmark` checkout or the extracted GitHub branch ZIP, use the repository root or this directory. No USB drive is needed. Start with `sh monday.sh --check` for a passive inventory, or `sh monday.sh --agent` to open the Linux setup agent. With lab permission for up to 10.6 GB of downloads and Docker, run
 
 ```sh
+sh monday.sh --setup
 sh monday.sh
 ```
 
-Keep the drive connected for local setup. The USB shortcut creates a private working copy and prints its location. The command checks the unfamiliar Linux computer first. Use **L → 1** for controller setup, **L → 2** for Codex sign-in and **L → 3** for optional camera packages. In the extracted kit, `sh start.sh` opens the original camera menu alone.
+The first command prepares the local CLI, MCP, camera packages and NVIDIA controller and tests them without using a camera or robot. The second opens the menu. A successful setup covers **L → 1**, **m → 1** and **L → 3**. Use **L → 2** to sign in for live Codex. If needed, use the resumable cache via `sh monday.sh --download` before setup. No extra cache is needed on a normal connection.
 
 For the tabletop episode bring one empty red can and [one green A4 sheet](G1-Green-A4.pdf). No positioning guide or distance measurements. Read [the operator guide, section B](TASKS.md#live-rgb) first. Walking is separate.
 

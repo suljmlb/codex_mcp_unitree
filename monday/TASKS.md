@@ -8,36 +8,37 @@
 
 **The laptop can supply the controller.** The robot still needs developer access, a working wired connection and a compatible 29-joint body. The tabletop trial additionally requires two working Dex3 hands. The lab need not have NVIDIA's controller, its source repository or its models already installed. The portable route is for a local x86-64 Linux machine. NVIDIA recommends Ubuntu 22.04 with an NVIDIA GPU and driver, Docker Engine and NVIDIA Container Toolkit. Check that the borrowing account can use Docker and has sufficient storage. [NVIDIA setup and operation](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
 
-The transfer folder is about 10.6 GB. The image expands to about 20.6 GB of layers. I suggest about 50 GB free on the Docker disk to allow for import and temporary storage. Actual usage varies with Docker's storage settings and any existing layers.
+First-time downloads total up to 10.6 GB. The image expands to about 20.6 GB of layers. I suggest about 50 GB free on the Docker disk to allow for import and temporary storage. Actual usage varies with Docker's storage settings and any existing layers.
 
 **Message for the lab**
 
-> We’re bringing a controller kit for supervised G1 tests on Monday. Can we use an x86-64 Linux laptop with Python 3.10–3.12, Docker with NVIDIA GPU access, about 50 GB of free disk space and internet? We need a wired connection to a 29-joint G1, its head color camera and permission to send individual photos to Codex. Can an operator supervise with physical support and a tested independent stop? For the table trial, can you provide two working Dex3 hands, a validated finger effort limit and a clear, reachable table? We’ll bring the models and controller files.
+> We plan to use the physical_benchmark branch of suljmlb/codex_mcp_unitree for supervised G1 tests on Monday. Can we use an x86-64 Linux laptop with Python 3.10–3.12, Docker with NVIDIA GPU access, about 50 GB of free disk space and internet? We need a wired connection to a 29-joint G1, its head color camera and permission to send individual photos to Codex. Can an operator supervise with physical support and a tested independent stop? For the table trial, can you provide two working Dex3 hands, a validated finger effort limit and a clear, reachable table? The branch includes the models. Can we use the lab network to download the dependencies from Docker Hub, GitHub and Python package hosting? Setup can run before the visit without a robot.
 
-**Bring** one empty, dry, undented red Coca-Cola can and one [green A4 printout](G1-Green-A4.pdf). No positioning guide or measurement is needed for the live RGB session in section B. Only the optional straight walk in section A uses an upright green sheet as a target. Tape and a tape measure help score walking independently. Keep the table out of the way for walking and the initial arm movement.
+**Bring only** an empty, dry, undented red Coca-Cola can and one [green A4 sheet](G1-Green-A4.pdf). Ordinary green A4 paper works. No extra printout, positioning guide, measuring tools or USB drive needed for A2 or B. Keep the table clear for walking and the initial arm movement.
 
-## One command on the lab laptop
+## Start from GitHub on the lab laptop
 
-From Git, open the `physical_benchmark` checkout root and run `sh monday.sh --check`, then `sh monday.sh`. For USB, copy the **entire transfer folder** to the drive. Use a trusted Linux laptop and an individual account with a writable home directory. Open the USB folder containing `START-HERE.txt` in a terminal and run
+In the writable `physical_benchmark` checkout root or extracted branch ZIP, use a normal lab account. Run `sh monday.sh --check` for an inventory only. With site permission for downloads and local Docker use, run
 
 ```sh
+sh monday.sh --setup
 sh monday.sh
 ```
 
-The USB launcher verifies the small ZIP and creates a fresh private working folder in your home directory. It reads the large image directly from the drive. Keep the drive connected during setup. To reopen the same copy, run the same command from the printed working folder. For manual setup, copy the extracted `G1-Monday` and the full `G1-Image` side by side to a writable local disk that permits running programs and run the command inside `G1-Monday`.
+Setup prepares the CLI, private MCP runtime, camera libraries and controller. It runs disconnected checks without connecting to a camera or robot. It can run ahead of the visit. A successful setup covers **L → 1**, **m → 1** and **L → 3**. For an unreliable connection, `sh monday.sh --download` can build a resumable cache before setup, with about 11 GB extra storage.
 
-The first screen checks the machine without starting a controller, connecting to a G1, uploading images, installing packages or changing settings. Use **L** in the main menu for the laptop options below. The portable launcher remembers the prepared controller and rechecks the files and Docker image before each panel opens.
+The second command opens the persistent menu. Use it alone to reopen the same working copy. Setup does not sign in. Use **L → 2** only for the separate Codex participant. The launcher rechecks the controller files and Docker image before each panel opens.
 
 | Choose | What happens |
 |---|---|
 | **L → 1** | Prepare the controller. Reuse the exact local image, offer to import the verified transfer copy, or ask before downloading the image if the copy is absent. Test the GPU, ROS and SDK imports, models, G1 geometry and command timeout in a container without robot network access. |
-| **L → 2** | Log in to Codex on a trusted computer. The launcher uses a temporary Codex home for this session. If the CLI is missing it offers the official Linux executable from the transfer folder, with a download fallback. Quit the main menu with **q** to end the session. Sign out in the browser on a borrowed computer. |
-| **L → 3** | Set up OpenCV and NumPy if missing. The transfer folder includes packages for Linux x86-64 Python 3.10–3.12. Other versions may require Python venv support and internet. |
+| **L → 2** | Log in to Codex on a trusted computer. The launcher uses a temporary Codex home for this session. If needed, it offers to download the official Linux CLI into this checkout. Quit the main menu with **q** to end the session. Sign out in the browser on a borrowed computer. |
+| **L → 3** | Set up OpenCV and NumPy if missing. The pinned downloads include packages for Linux x86-64 Python 3.10–3.12. Other versions may require Python venv support and internet. |
 | **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **b → 1** after **L → 1** | Simulate turns, sideways travel and a circle. **b → 3** opens the reports. See A2 for the real workflow. |
 | **L → 9** after **L → 1** | **Measured comparison only.** Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
 | **m → 4 → c** after **L → 1** and **L → 2** | **Measured comparison only.** With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
-| **m → 1** | Test MCP offline. The USB includes private Python and the MCP packages for Linux x86-64. A clone without the cache can download them with permission. |
+| **m → 1** | Test MCP offline. Setup downloads the private Python and MCP packages. This check can also fetch them with permission. |
 | **m → 2 → c** | After opening a feed, ask the actual Codex agent for one MCP observation. Only `get_task` and `observe` are available. Try replay before the live camera. |
 | **2**, then **4** | Try a single synthetic red-can view. **a → 3** rehearses both command paths using simulated readings. Neither action can drive the robot. |
 | **L → 5**, **L → 7** | Operator panels for an isolated headless simulation and its task terminal. The simulator and operator process share an isolated network. The replay can support the zero check. It cannot generate an eligible motion decision. |
@@ -49,8 +50,8 @@ On a desktop, panels open in separate terminals. If no supported terminal app is
 ### If the laptop cannot run the controller
 
 * No suitable GPU, driver, Docker permissions or NVIDIA runtime means the laptop owner must provide those or a compatible alternative machine. The launcher never uses sudo, restarts Docker, edits addresses or takes over another installation. Continue with the camera, local checks or scorecards.
-* The kit includes the controller code, both models, SDK2 Python files, meshes and licenses in `G1-runtime.zip`. The separate `G1-Image` folder supplies the large NVIDIA Docker image and optional Linux tools. Keep it intact. The small ZIP can download the missing components with permission. Codex still needs internet and sign-in.
-* Without the large folder the lab can prefetch the exact image with `docker pull nvgear/gr00t_wbc@sha256:729f75e342b21b261cd6fa55a1b39d852efb3df6b8f1217728df6165167715d4`. The image alone is about 10.3 GB compressed. Allow extra disk space to unpack it. The launcher does not delete pre-existing images.
+* The kit includes the controller code, both models, SDK2 Python files, meshes and licenses in `G1-runtime.zip`. Setup obtains the large NVIDIA Docker image and Linux tools online. The separate `G1-Image` cache is optional. Codex still needs internet and sign-in.
+* The lab can also prefetch the exact image with `docker pull nvgear/gr00t_wbc@sha256:729f75e342b21b261cd6fa55a1b39d852efb3df6b8f1217728df6165167715d4`. The image alone is about 10.3 GB compressed. Allow extra disk space to unpack it. The launcher does not delete pre-existing images.
 * For an existing lab-managed controller environment see [the alternate manual route](CONTROLLER.md). The experimental tasks require the separate reviewed build. The standard controller has no task receiver.
 * Without both Dex3 hands, use only the walking profile with hands disabled. With Dex3, the primary route lets Codex choose each short movement from a fresh head image. Skip physical grasping if the operator cannot verify calibration, clearances or an effort ceiling.
 

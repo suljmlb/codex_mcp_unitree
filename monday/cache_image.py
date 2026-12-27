@@ -169,7 +169,7 @@ class Registry:
             manifest(folder, full=True)
             atomic(
                 folder / "READY.txt",
-                b"All NVIDIA image files verified. Place G1-Image next to the G1-Monday folder. Run sh monday.sh from G1-Monday and choose L then 1.\n",
+                b"All NVIDIA image files verified. Run sh monday.sh --setup from the lab checkout.\n",
             )
             print("All image files verified.", flush=True)
 

@@ -82,6 +82,8 @@ def stage(dest):
         kit.mkdir()
         for f in [
             *ROOT.glob("*.py"),
+            ROOT / "linux-tools.json",
+            ROOT / "mcp-linux.json",
             ROOT / "preview.html",
             ROOT / "start.sh",
             ROOT / "monday.sh",
