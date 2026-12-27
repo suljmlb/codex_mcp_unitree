@@ -3,10 +3,16 @@
 import math
 import secrets
 
-PROTOCOL = "g1-field-v3"
+if __package__:
+    from .gait import LEGS, PRIOR, GuardedLeg, Heading
+else:
+    from gait import LEGS, PRIOR, GuardedLeg, Heading
+
+PROTOCOL = "g1-field-v4"
 ZERO = [0.0, 0.0, 0.0]
 TTL = 0.12
 TASKS = {
+    **{name: leg.limit for name, leg in LEGS.items()},
     "live": 7.0,
     "park": 7.0,
     "unpark": 7.0,
@@ -94,6 +100,7 @@ class Receiver:
         self.seq = -1
         self.done = None
         self.proof = None
+        self.previous_leg = None
         self.fault = None
         self.indices = list(map(int, model.get_joint_group_indices("upper_body")))
         self.names = [model.joint_names[i] for i in self.indices]
@@ -215,6 +222,23 @@ class Receiver:
                         ),
                         "Right arm must remain parked and open",
                     )
+                if self.kind in LEGS:
+                    require(
+                        len(self.base) == len(self.names) == 28
+                        and set(REST_ARMS) <= set(self.names)
+                        and all(
+                            abs(v - REST_ARMS.get(n, 0.0)) < 0.01
+                            for n, v in zip(self.names, self.base)
+                        ),
+                        "Require unloaded neutral upper body",
+                    )
+                    if self.kind in PRIOR:
+                        require(self.previous_leg == PRIOR[self.kind], "Unverified leg order")
+                        heading = self.route.heading
+                    else:
+                        heading = Heading()
+                    self.route = GuardedLeg(self.kind, p["stamp"], heading)
+                self.previous_leg = None
                 self.live_family = None
                 self.previous = self.base.copy()
                 self.goal = None
@@ -240,6 +264,8 @@ class Receiver:
             require(not finish or v == 0, "Missing stop")
             require(finish or abs(v - self.speed) <= 0.20 * elapsed + 0.008, "Speed step")
             goal = dict(navigate_cmd=[float(v), 0.0, 0.0], target_time=now + 0.04)
+            if self.kind in LEGS:
+                goal["navigate_cmd"] = self.route.sample(p, quat, finish)
             if self.kind in ("pick", "dry", "park", "unpark", "live"):
                 require(env.with_hands, "Both hands required")
                 upper = p["upper"]
@@ -284,6 +310,7 @@ class Receiver:
             self.speed = v
             self.last = now
             if finish:
+                self.previous_leg = self.kind if self.kind in LEGS else None
                 self.done = self.run
                 self.run = None
                 reset_navigation(policy)

@@ -22,7 +22,7 @@ from vision import ROOT, check
 
 def dashboard(episode, browser=True):
     base = "/" + secrets.token_urlsafe(24) + "/"
-    page = (ROOT / "episode.html").read_bytes()
+    page = (ROOT / getattr(episode, "template", "episode.html")).read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

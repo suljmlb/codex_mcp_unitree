@@ -226,7 +226,7 @@ class Arena:
             floating_base_pose=self.d.qpos[:7].copy(),
         )
 
-    def advance(self, upper=None):
+    def advance(self, upper=None, *, navigation=None):
         d = self.d
         m = self.m
         if upper is not None:
@@ -245,14 +245,14 @@ class Arena:
             d.qvel[self.v[:29]],
             d.qvel[3:6],
             self.pelvis.xmat[6:9],
-            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0] if navigation is None else navigation,
         )
         for _ in range(10):
             self.effort = KP * (self.ctrl - d.qpos[self.q]) - KD * d.qvel[self.v]
             d.ctrl[self.act] = self.effort
             mj.mj_step(m, d)
         check(
-            not self.gear.walking
+            (navigation is not None or not self.gear.walking)
             and self.pelvis.xmat[8] > math.cos(math.radians(10))
             and not d.warning.number.any(),
             "Unstable simulated stance",

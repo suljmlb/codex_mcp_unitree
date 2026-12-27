@@ -20,7 +20,9 @@ Give HANDOFF.md to the Linux Codex agent. Read G1-Monday/TASKS.md
 with the operator before attempting hardware.
 
   L then 1    Check laptop, import NVIDIA and test dependencies
-  L then 2    Sign in to Codex
+  b then 1    Simulate turns, sideways and circle after L then 1
+  b then 3    View saved course replays
+  L then 2    Sign in to Codex for the separate vision agent
   L then 3    Add camera packages if missing
   m then 1    Test MCP locally
   m then 6    Try one live Codex session in simulation (requires EGL)
@@ -30,6 +32,17 @@ with the operator before attempting hardware.
 
 Use c only with lab permission to record and share the images.
 
+For operator-led controller benchmarks use section A2 in TASKS.md.
+Before the table test, clear the area. No marker, Dex3 or Codex login
+is required for turns, sideways or circle. Commission under physical
+support first. After check, choose b then 2 and type record once in
+the camera menu. The operator selects routes in the task terminal.
+Each course requires approval and a verified stop. Choose pivot before
+turn180 and turn360, step before side, pivot and quarter before circle.
+Account for tether twist. Enter or Stop course requests software abort.
+Use the independent physical stop for danger. Results are in runs/routes.
+
+For the tabletop transfer the following additional checks apply.
 Real controller startup can cause immediate motion. A trained operator
 must verify support, independent stop, clear space, recovery and a
 commissioned 29-joint G1 with two working Dex3 hands. Follow section B

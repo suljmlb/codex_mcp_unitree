@@ -109,6 +109,7 @@ def stage(repo, dest):
             )
         )
     shutil.copyfile(ROOT / "task_guard.py", target / "task_guard.py")
+    shutil.copyfile(ROOT / "gait.py", target / "gait.py")
     (dest / "REVIEW.diff").write_text(diff)
     if pointers:
         (dest / "MISSING_ASSETS.txt").write_text("\n".join(map(str, pointers)))

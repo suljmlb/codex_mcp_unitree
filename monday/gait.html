@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G1 / Locomotion benchmark</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1217;color:#ebf2f3;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1220px;padding:20px 4vw;margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{position:sticky;top:0;background:#0b1217;padding:12px 0;border-bottom:1px solid #2d4149}
+b,small,time{font:13px ui-monospace,monospace;color:#b0c7ce}b{letter-spacing:.09em;color:#93f2d0}
+h1{font-size:clamp(24px,3vw,36px);font-weight:550;letter-spacing:-.025em;margin:22px 0 18px}h2{font-size:16px;font-weight:500;margin:0 0 16px}
+button{font-weight:650;font-size:15px;cursor:pointer;border-radius:7px;background:#28404d;border:1px solid #3f5967;color:#fff;padding:10px 16px}
+#stop{background:#ff7068;border-color:#ff7068;color:#1b1214}#status{color:#ffd394}
+section{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
+article,aside{padding:17px;background:#141f26;border:1px solid #293b44;border-radius:11px}
+canvas,img{width:100%;display:block;background:#0d171c;border-radius:7px}img{aspect-ratio:16/9;object-fit:contain;margin-bottom:16px}
+#legend{display:flex;flex-wrap:wrap;gap:14px;padding-top:12px;font-size:13px}#numbers{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:10px 0}
+strong{display:block;font-size:clamp(18px,2vw,30px);font-weight:500;font-variant-numeric:tabular-nums}
+#metrics{margin:14px 0;color:#a8d5e9}#metrics p{margin:6px 0}
+#scrub{width:100%;accent-color:#91f0cb;margin:16px 0}footer{margin:14px 0;color:#b0c7ce} [hidden]{display:none!important}
+@media(max-width:760px){section{grid-template-columns:1fr}header{gap:4px}button{padding:9px}main{padding:8px 3vw}}
+</style></head>
+<body><main>
+<header><b>UNITREE G1 &nbsp; / &nbsp; SYSTEM 0</b><small id="mode"></small><div class="row"><time id="timer"></time><button id="stop" hidden>Stop course</button></div></header>
+<div class="row"><h1 id="title">Locomotion benchmark</h1><span id="status">Opening run…</span></div>
+<section><article><div class="row"><h2>Path from above</h2><small>Forward ↑ &nbsp; Left ←</small></div>
+<canvas id="map" width="960" height="720"></canvas>
+<div id="legend"><span style="color:#b4bec4">┄ Target</span><span style="color:#80eec9">━ Joint estimate</span><span id="physics" style="color:#ffbf76">━ Simulation truth</span></div>
+</article><aside>
+<img id="camera" alt="Live head camera" hidden>
+<h2 id="leg"></h2><div id="numbers"></div><div id="metrics"></div>
+<small id="cmd"></small></aside></section>
+<div id="player" hidden><input id="scrub" aria-label="Replay time" type="range" step="0.02" min="0" value="0"><div class="row"><button id="play">Play replay</button><small>Drag to inspect any point in the run.</small></div></div>
+<footer id="note">The software stop cannot replace the independent physical stop. Closing this page does nothing.</footer>
+</main>
+<script>
+const saved=/*RUN*/null,$=id=>document.getElementById(id),c=$('map').getContext('2d');
+const cm=v=>(100*v).toFixed(1)+' cm',deg=v=>v.toFixed(1)+'°',mint='#80eec9',gold='#ffbf76';
+let playing=false,end=0,at=0,last=0;
+function draw(name,path,r,sim){
+ const arc=['quarter','circle'].includes(name),side=['side','step'].includes(name);
+ const radius=.75,scale=arc?345:name==='side'?325:900,ox=arc?736:480,oy=360;
+ const X=y=>ox-scale*y,Y=x=>oy-scale*x;
+ c.clearRect(0,0,960,720);
+ function line(points,color,width){c.strokeStyle=color;c.lineWidth=width;c.beginPath();for(const [x,y] of points)c.lineTo(X(y),Y(x));c.stroke()}
+ function dot(x,y,n,color){c.beginPath();c.fillStyle=color;c.arc(X(y),Y(x),n,0,Math.PI*2);c.fill()}
+ const grid=scale>400?.1:.25;
+ for(let k=-10;k<=10;k++){line([[grid*k,-4],[grid*k,4]],'#243941',1);line([[-4,grid*k],[4,grid*k]],'#243941',1)}
+ c.fillStyle='#a6bec8';c.font='23px system-ui';c.fillText('Grid '+Math.round(grid*100)+' cm',24,36);
+ c.setLineDash([12,12]);
+ if(arc){
+ const target=[];for(let i=0;i<=(name==='circle'?360:90);i++){const a=i*Math.PI/180;target.push([radius*Math.sin(a),radius*(1-Math.cos(a))])}
+ line(target,'#b4bec4',5);for(let i=90;i<target.length;i+=90)dot(...target[i],10,'#b4bec4');
+ }else if(side){const d=name==='side'?1:.15;line([[0,d],[0,name==='side'?-d:0]],'#b4bec4',5);dot(0,d,11,'#b4bec4');if(name==='side')dot(0,-d,11,'#b4bec4')}
+ else{
+  const degrees=name==='pivot'?30:name==='turn180'?180:360;
+  const arcPoints=(n,radius)=>Array.from({length:Math.ceil(Math.abs(n))+1},(_,i)=>{const a=Math.sign(n)*i*Math.PI/180;return[radius*Math.cos(a),radius*Math.sin(a)]});
+  line(arcPoints(degrees,.30),'#b4bec4',4);
+  const a=degrees*Math.PI/180;line([[0,0],[.30*Math.cos(a),.30*Math.sin(a)]],'#b4bec4',4);
+  c.setLineDash([]);if(r)line(arcPoints(r.yaw,.28),sim?gold:mint,6);
+  c.fillStyle='#a6bec8';c.font='22px system-ui';c.fillText('Arc shows heading',24,692);
+ }
+ c.setLineDash([]);dot(0,0,10,'#fff');
+ line(path.map(v=>[v.x,v.y]),mint,6);
+ if(sim)line(path.map(v=>[v.actual_x,v.actual_y]),gold,4);
+ if(!r)return;
+ for(const v of path.filter(v=>v.op==='end'))dot(v.x,v.y,10,mint);
+ const x=sim?r.actual_x:r.x,y=sim?r.actual_y:r.y;
+ c.save();c.translate(X(y),Y(x));c.rotate(-r.yaw*Math.PI/180);
+ c.fillStyle=sim?gold:mint;c.beginPath();c.moveTo(0,-52);c.lineTo(20,18);c.lineTo(0,8);c.lineTo(-20,18);c.fill();c.restore()
+}
+function render(d,t){
+ const m=d.meta,sim=m.mode==='sim',points=saved?d.path.filter(v=>v.t<=t):d.path,r=points.at(-1);
+ $('title').textContent=m.title;$('status').textContent=m.status;
+ $('mode').textContent=(sim?'SIMULATION':'REAL G1')+' / '+(saved?'REPLAY':d.active?'LIVE':'ENDED');
+ $('stop').hidden=!!saved||!d.active;$('physics').hidden=!sim;
+ $('timer').textContent=(r?.t||0).toFixed(1)+' s';
+ const photo=saved?d.frames.filter(f=>f.t<=t).at(-1)?.file:d.latest;
+ if(photo&&$('camera').getAttribute('src')!==photo)$('camera').src=photo;
+ $('camera').hidden=!photo;
+ if(m.status==='running'&&!d.active)$('status').textContent='Interrupted • verify outcome';
+ if(sim||saved||!d.active)$('note').textContent=sim?'Offline simulation. The orange path uses the foot positions from physics. The robot receives only joint and IMU readings.':'Position is a joint and IMU estimate. Verify actual travel from the floor or an external recording.';
+ draw(m.course,points,r,sim);
+ if(!r)return;
+ $('leg').textContent=r.leg+'  /  '+r.phase;
+ $('numbers').replaceChildren();
+ for(const [label,val] of [['Heading',deg(r.yaw)],['Target heading',deg(r.goal)],['Forward est.',cm(r.x)],['Left est.',cm(r.y)],['Tilt',deg(r.tilt)],['Est. distance to start',cm(Math.hypot(r.x,r.y))]]){
+ let div=document.createElement('div'),b=document.createElement('strong'),small=document.createElement('small');small.textContent=label;b.textContent=val;div.append(small,b);$('numbers').append(div)}
+ $('cmd').textContent='WBC forward, left, yaw  /  '+r.applied.map(v=>v.toFixed(3)).join('  ·  ')+'  (m/s, m/s, rad/s)';
+ const a=d.stats.physics||d.stats.estimate;
+ if(a&&a.source&&!$('metrics').children.length){
+ const lines=['Result  /  '+a.source, 'Settled heading '+deg(a.yaw_deg)+'   ·   End offset '+cm(a.origin_error_m),'Peak tilt '+deg(a.peak_tilt_deg)+'   ·   Max distance '+cm(a.max_distance_m)];
+ if(a.waypoints_m)lines.push('Lateral stops   '+a.waypoints_m.map(cm).join('  /  '));
+ if(a.gates_total)lines.push('Ordered gates '+a.gates_in_order+' / '+a.gates_total+'   ·   Radial RMS error '+cm(a.radial_rmse_m));
+ for(let line of lines){let p=document.createElement('p');p.textContent=line;$('metrics').append(p)}}
+}
+function seek(t){at=Math.min(t,end);$('scrub').value=at;render(saved,at)}
+function tick(now){if(playing){seek(at+(now-last)/1000);if(at>=end){playing=false;$('play').textContent='Play replay'}}last=now;requestAnimationFrame(tick)}
+async function poll(){try{let res=await fetch('./data',{cache:'no-store',signal:AbortSignal.timeout(1800)});if(!res.ok)throw Error();let d=await res.json();render(d);if(!d.active)return}
+catch{$('status').textContent='Disconnected. Check operator terminal.';$('camera').hidden=true}setTimeout(poll,250)}
+$('stop').onclick=async()=>{try{const r=await fetch('./stop',{method:'POST',headers:{'X-Episode-Stop':'1'},signal:AbortSignal.timeout(900)});if(!r.ok)throw Error();$('note').textContent='Stop requested. Verify the actual robot.'}catch{$('note').textContent='Request failed. Use independent stop.'}};
+if(saved){end=Math.max(saved.path.at(-1)?.t||0,saved.frames.at(-1)?.t||0);$('player').hidden=false;
+ $('scrub').max=end;$('scrub').oninput=e=>seek(+e.target.value);$('play').onclick=()=>{if(at>=end)seek(0);playing=!playing;$('play').textContent=playing?'Pause':'Play replay'};
+ seek(end);requestAnimationFrame(tick)
+}else poll()
+</script></body></html>

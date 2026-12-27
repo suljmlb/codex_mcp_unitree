@@ -17,6 +17,19 @@
 
 **Evidence so far.** In one simulation, replaying image-based choices lifted the can 35.7 mm and placed it upright with 12.8 mm of green beyond its base. In a different layout, the can slipped after a 28.6 mm lift. An added finger check then stopped a replay of that carry. Neither result establishes physical readiness or a success rate. The CLI integration test used scripted local replies. [See the test details](HANDOFF.md#live-episode-evidence).
 
+## Turning, sideways walking and circles
+
+**Use the new `b` menu.** These are unloaded System 0 controller tests. The operator selects each course. A local controller steers from the IMU and estimates displacement from the joints. The head camera records the trial. There is no marker, cloud call, Codex login, table setup or Dex3 requirement for these tests.
+
+| Operator choice | Target | Example from one disconnected simulation |
+|---|---|---|
+| [`turn180`](output/g1-routes/turn180/replay.html) | Turn left in place by 180° | 178.4° settled, 1.5 cm from start |
+| [`turn360`](output/g1-routes/turn360/replay.html) | One complete left turn in place | 360.2° settled, 0.7 cm from start |
+| [`side`](output/g1-routes/side/replay.html) | Face forward throughout. Go left 1 m, right 2 m, left 1 m | 1.020 m left, 2.054 m right, 1.025 m left. Ended 9.1 cm from start |
+| [`circle`](output/g1-routes/circle/replay.html) | Walk forward around one left circle of radius 0.75 m | 3/3 ordered checkpoints, 2.7 cm radial RMS error, 1.4 cm from start |
+
+Open a downloaded replay in a browser. Each linked example uses the pinned ONNX policies with MuJoCo 3.2.6 on Mac. The circle timing was adjusted using an earlier simulation. The numbers use simulated foot positions and are **unverified on hardware**. See [the operator guide](monday/TASKS.md) for the short checks, course limits, scoring and stop procedure.
+
 ## Start on Linux
 
 From a fresh checkout, run the following commands. If already on the branch, just run the last line.
@@ -34,6 +47,8 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 | Menu | First use |
 |---|---|
 | `L → 1` | Prepare the reviewed controller build and test dependencies with robot networking disabled. |
+| **b → 1** after **L → 1** | Rehearse all turning, sideways and circle courses, then use **b → 3** for replays. |
+| **b → 2**, then operator **`routes`** after **`check`** | Monitor and record supervised real courses. Follow section A2 in the operator guide. |
 | `L → 2`, `L → 3` | Sign in to Codex on a trusted laptop, then add missing camera packages. Codex requests need internet. |
 | **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **L → 9** after **L → 1** | Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |

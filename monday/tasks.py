@@ -415,6 +415,8 @@ class Session:
                 keys = ["unpark", "live", "plan"]
             else:
                 keys += ["short"]
+                if self.d.mode == "real":
+                    keys += ["routes"]
                 if self.d.with_hands:
                     keys += ["teach"]
                     if self.d.mode == "real":
@@ -433,7 +435,7 @@ class Session:
     def attempt(self, kind, *, peer=None):
         if not peer:
             check(
-                kind in self.options() and kind not in ("teach", "plan", "mcp", "live"),
+                kind in self.options() and kind not in ("teach", "plan", "mcp", "live", "routes"),
                 "Prerequisite missing",
             )
         if peer:
@@ -642,7 +644,13 @@ def main():
                     print("Unavailable. No commands sent.")
                     continue
                 try:
-                    if key == "live":
+                    if key == "routes":
+                        from gait_run import panel
+
+                        panel(session)
+                        if session.aborted:
+                            return
+                    elif key == "live":
                         from live_control import physical_episode
 
                         physical_episode(session)

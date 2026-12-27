@@ -1,0 +1,26 @@
+{
+  "estimate": {
+    "source": "Estimated from joints and IMU",
+    "duration_s": 34.42,
+    "end_x_m": 0.00663,
+    "end_y_m": 0.00024,
+    "origin_error_m": 0.00664,
+    "yaw_deg": 360.24626,
+    "heading_error_deg": 0.24626,
+    "peak_tilt_deg": 8.19434,
+    "max_distance_m": 0.0451,
+    "max_gap_ms": 20.0
+  },
+  "physics": {
+    "source": "Simulated foot positions",
+    "duration_s": 34.42,
+    "end_x_m": 0.00731,
+    "end_y_m": 0.00104,
+    "origin_error_m": 0.00738,
+    "yaw_deg": 360.24626,
+    "heading_error_deg": 0.24626,
+    "peak_tilt_deg": 8.19434,
+    "max_distance_m": 0.02295,
+    "max_gap_ms": 20.0
+  }
+}

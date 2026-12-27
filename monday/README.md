@@ -10,6 +10,8 @@ Keep the drive connected for local setup. The USB shortcut creates a private wor
 
 For the tabletop episode bring one empty red can and [one green A4 sheet](G1-Green-A4.pdf). No positioning guide or distance measurements. Read [the operator guide, section B](TASKS.md) first. Walking is separate.
 
+**Turning and walking courses** are under **b**. After **L → 1**, use **b → 1** to simulate both turns, a sideways shuttle, a walking circle and their shorter checks. **b → 3** opens replays. For supervised physical testing use **b → 2** with the operator’s `routes` panel after `check`. See [section A2](TASKS.md). No Codex login or marker is needed for these courses.
+
 **Live Codex through MCP** is under **m**. Try **m → 1** locally. After **L → 1** and **L → 2**, choose **m → 6 → c** for the agent in simulation. **m → 2 → c** sends one approved photo for observation only. On a commissioned, supported robot with both Dex3 hands the operator selects `check → park → live`. Answer with **m → 5 → c**. Codex directs one movement per head image. The browser shows the camera, exact MCP images, decisions and receipts. **Stop episode** requests an abort. Keep the independent stop ready. Open the saved `runs/episodes/<id>/replay.html` for playback. **m → 3**, **m → 4** and **L → 9** are separate measured comparisons.
 
 Choose the number that matches the lab. The menu stays open between tests. No package installation, network changes, image uploads, robot connections or movements happen just by opening it.

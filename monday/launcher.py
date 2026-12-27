@@ -313,6 +313,7 @@ def display(feed):
     if os.getenv("G1_LAPTOP_MENU"):
         print("  L  Laptop setup, Codex login and controller panels")
     print("  a  Codex walking and transfer · experimental")
+    print("  b  Turn 180° / 360°, sideways shuttle and circle · simulate, record, replay")
     print("  m  Live Codex via MCP · 5 real RGB session / 6 simulated RGB session")
     print("  9  Show scorecards                  0  Check this computer")
     if feed:
@@ -384,6 +385,10 @@ def run(flags, runs, exclusive, camera_session):
                     laptop.menu()
                 elif key == "a":
                     guarded_menu(feed, photos)
+                elif key == "b":
+                    import gait_monitor
+
+                    gait_monitor.menu(feed)
                 elif key == "m":
                     import mcp_agent
 

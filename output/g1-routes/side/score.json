@@ -1,0 +1,60 @@
+{
+  "estimate": {
+    "source": "Estimated from joints and IMU",
+    "duration_s": 50.48,
+    "end_x_m": -0.17518,
+    "end_y_m": -0.00232,
+    "origin_error_m": 0.1752,
+    "yaw_deg": 0.37524,
+    "heading_error_deg": 0.37524,
+    "peak_tilt_deg": 8.31575,
+    "max_distance_m": 1.01542,
+    "max_gap_ms": 20.0,
+    "waypoints_m": [
+      0.99857,
+      -1.00666,
+      -0.00232
+    ],
+    "legs_m": [
+      0.99857,
+      -2.00523,
+      1.00435
+    ],
+    "waypoint_errors_m": [
+      -0.00143,
+      -0.00666,
+      -0.00232
+    ],
+    "max_forward_drift_m": 0.18523,
+    "max_heading_drift_deg": 3.10611
+  },
+  "physics": {
+    "source": "Simulated foot positions",
+    "duration_s": 50.48,
+    "end_x_m": -0.09006,
+    "end_y_m": -0.00916,
+    "origin_error_m": 0.09053,
+    "yaw_deg": 0.37524,
+    "heading_error_deg": 0.37524,
+    "peak_tilt_deg": 8.31575,
+    "max_distance_m": 1.03674,
+    "max_gap_ms": 20.0,
+    "waypoints_m": [
+      1.01959,
+      -1.03429,
+      -0.00916
+    ],
+    "legs_m": [
+      1.01959,
+      -2.05388,
+      1.02513
+    ],
+    "waypoint_errors_m": [
+      0.01959,
+      -0.03429,
+      -0.00916
+    ],
+    "max_forward_drift_m": 0.09988,
+    "max_heading_drift_deg": 3.10611
+  }
+}

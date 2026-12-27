@@ -144,6 +144,7 @@ def checked_tree():
         if not (app / "system0.py").exists():
             shutil.copyfile(ROOT.parent / "scripts/system0.py", app / "system0.py")
         shutil.copyfile(ROOT / "can-example.jpg", app / "can-example.jpg")
+        shutil.copyfile(ROOT / "gait.html", app / "gait.html")
         (app / "runs").mkdir()
         for name in ("virtual", "episodes"):
             (app / "runs" / name).mkdir()
@@ -174,11 +175,12 @@ def require_local():
 
 def docker(tree, image, role, args, mode="sim"):
     check(
-        role in ("check", "probe", "controller", "tasks", "virtual") and mode in ("sim", "real"),
+        role in ("check", "probe", "controller", "tasks", "virtual", "courses")
+        and mode in ("sim", "real"),
         "Unknown command",
     )
     check(image in IMAGE_IDS, "Pinned NVIDIA Docker image missing or changed")
-    check(role not in ("check", "virtual") or mode == "sim", "Checks must be isolated")
+    check(role not in ("check", "virtual", "courses") or mode == "sim", "Checks must be isolated")
     name = PREFIX + "-" + mode
     cmd = [
         "docker",
@@ -211,7 +213,9 @@ def docker(tree, image, role, args, mode="sim"):
         cmd += ["--network=host" if mode == "real" else "--network=none"]
     for key in ("kit", "original", "reviewed"):
         cmd += ["--mount", f"type=bind,src={tree / key},dst=/{key},readonly"]
-    if role == "virtual":
+    if role == "courses":
+        cmd += ["--mount", f"type=bind,src={ROOT / 'runs/route-sim'},dst=/kit/runs/virtual"]
+    elif role == "virtual":
         # No host network, real camera folder or real controller bridge.
         for section in ("virtual", "episodes"):
             cmd += ["--mount", f"type=bind,src={ROOT / 'runs' / section},dst=/kit/runs/{section}"]
