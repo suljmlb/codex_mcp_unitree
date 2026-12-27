@@ -32,9 +32,9 @@ def files(folder, allow_download):
     return result
 
 
-def unpack(packages, dest):
+def unpack(packages, dest, *, version="3.11"):
     # Copy regular files only, into a fresh temporary tree. Always invoke
-    # python3.11 by its full name, without relying on any archive symlinks.
+    # the selected interpreter by its full name, without relying on any archive symlinks.
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         base = Path(tmp)
         with tarfile.open(packages["python"], mode="r:gz") as archive:
@@ -47,14 +47,21 @@ def unpack(packages, dest):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(item) as src, path.open("wb") as out:
                     shutil.copyfileobj(src, out)
-        (base / "python/bin/python3.11").chmod(0o700)
-        site = base / "python/lib/python3.11/site-packages"
+        (base / f"python/bin/python{version}").chmod(0o700)
+        site = base / f"python/lib/python{version}/site-packages"
         for name, wheel in packages.items():
             if name == "python":
                 continue
             with zipfile.ZipFile(wheel) as z:
-                check(not any(".data/" in n for n in z.namelist()), "Unsupported wheel " + name)
-                z.extractall(site)
+                for entry in z.namelist():
+                    if ".data/" in entry:
+                        # Native cmeel wheels include optional command-line tools.
+                        check(
+                            ".data/scripts/" in entry or ".data/data/share/man/" in entry,
+                            "Unsupported wheel " + name,
+                        )
+                        continue
+                    z.extract(entry, site)
         base.rename(dest)
 
 

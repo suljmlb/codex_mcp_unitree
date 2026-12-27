@@ -47,6 +47,7 @@ def build(dest, download=False):
         KIT / "episode.html",
         KIT / "gait.html",
         KIT / "mcp-linux.json",
+        KIT / "native-linux.json",
         KIT / "linux-tools.json",
         ARCHIVE,
         KIT / "G1-Green-A4.pdf",

@@ -116,7 +116,7 @@ def storage_status():
                 if not driver or "io.containerd.snapshotter" in driver:
                     report("Possible containerd image store", "/var/lib/containerd")
                     print("  Ask the lab to confirm the actual image disk. It may be elsewhere.")
-    print("  Budget about 50 GB for a fresh controller setup. Short on space? sh monday.sh --lite")
+    print("  Budget about 50 GB for a fresh controller setup. CPU alternative: sh monday.sh --native. Observation: sh monday.sh --lite")
 
 
 def status():
@@ -163,7 +163,7 @@ def check_kit(root):
     if not system0.is_file():
         system0 = root.parent / "scripts/system0.py"
     files = """
-        G1-runtime.zip TASKS.md LITE.md lite.py g1.py launcher.py preview.html tasks.py task_guard.py
+        G1-runtime.zip TASKS.md LITE.md lite.py g1_profile.py g1.py launcher.py preview.html tasks.py task_guard.py
         linux-tools.json linux_tools.py cache_image.py offline_image.py
         gear_ros.py stage_guard.py can_arm.py can_sim.py can_benchmark.py can-example.jpg
         SONIC_GEAR.md gait.py gait_run.py gait_sim.py gait_monitor.py gait_report.py gait.html

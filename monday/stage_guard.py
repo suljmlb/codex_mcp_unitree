@@ -43,6 +43,13 @@ def changed(name, text):
         )
     if name == LOOP:
         sub(
+            "    wbc_config = config.load_wbc_yaml()",
+            """    wbc_config = config.load_wbc_yaml()
+    if config.env_type == "real":
+        from decoupled_wbc.control.g1_profile import approved
+        wbc_config = approved(wbc_config)""",
+        )
+        sub(
             "from copy import deepcopy",
             "from copy import deepcopy\nfrom decoupled_wbc.control.task_guard import Receiver",
         )
@@ -110,6 +117,7 @@ def stage(repo, dest):
         )
     shutil.copyfile(ROOT / "task_guard.py", target / "task_guard.py")
     shutil.copyfile(ROOT / "gait.py", target / "gait.py")
+    shutil.copyfile(ROOT / "g1_profile.py", target / "g1_profile.py")
     (dest / "REVIEW.diff").write_text(diff)
     if pointers:
         (dest / "MISSING_ASSETS.txt").write_text("\n".join(map(str, pointers)))

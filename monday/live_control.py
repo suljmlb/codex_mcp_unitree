@@ -194,7 +194,7 @@ def physical_episode(session):
     )
     _, g, _ = idle(d)
     check(g["proof"] == session.proof, "Repeat heartbeat check")
-    arm = Arm(Path("/original"), d, d.snapshot_task()[1], cap)
+    arm = Arm(getattr(d, "vendor", Path("/original")), d, d.snapshot_task()[1], cap)
     with invitation(d.bridge, "real", d.session, meta["source"]) as (server, info):
         folder = ROOT / "runs/episodes" / info["run"]
         print("Camera menu • m then 5. Enter here cancels.", flush=True)

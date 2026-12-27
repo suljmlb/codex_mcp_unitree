@@ -615,15 +615,15 @@ class Session:
             save(folder / "trial.json", meta)
 
 
-def main():
+def main(factory=TaskGear, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("real", "sim"), required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a local interactive terminal")
     from g1 import exclusive
 
     with exclusive("station"):
-        driver = TaskGear(args.mode)
+        driver = factory(args.mode)
         try:
             driver.head_frame()
             driver.connect()

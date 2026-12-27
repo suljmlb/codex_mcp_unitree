@@ -2,14 +2,17 @@
 
 import contextlib
 import json
+import os
 import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 
 import benchmarks as bench
@@ -161,19 +164,25 @@ def start(python, feed, simulation):
 
     import laptop
 
-    tree, image = laptop.prepared()
+    native = os.getenv("G1_NATIVE_TREE")
+    if native:
+        from native import command
+
+        args = command(sys.executable, Path(native), "virtual")
+    else:
+        tree, image = laptop.prepared()
+        args = laptop.docker(tree, image, "virtual", ["/kit/live_sim.py"])
     bridge = ROOT / "runs/virtual"
     bridge.mkdir(parents=True, exist_ok=True)
     (ROOT / "runs/episodes").mkdir(exist_ok=True)
     bench.ask("Type c to share up to 40 simulated head photos with one live Codex session", ("c",))
-    args = laptop.docker(tree, image, "virtual", ["/kit/live_sim.py"])
     started = time.monotonic()
     with subprocess.Popen(args) as worker:
         try:
             while True:
                 check(
                     worker.poll() is None and time.monotonic() - started < 65,
-                    "Simulation could not open. Check EGL and Docker graphics.",
+                    "Simulation could not open. Check the MuJoCo graphics backend.",
                 )
                 if (bridge / READY).exists():
                     info = offer(bridge, "sim")

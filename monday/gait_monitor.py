@@ -107,8 +107,17 @@ def menu(feed):
         "1 Run isolated physics suite   2 Monitor physical trials   3 Review runs", ("1", "2", "3")
     )
     if key == "1":
+        import os
+
         import laptop
 
+        if os.getenv("G1_NATIVE_TREE"):
+            from pathlib import Path
+
+            from native_check import courses
+
+            courses(Path(os.environ["G1_NATIVE_TREE"]))
+            return
         tree, image = laptop.prepared()
         name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
         folder = ROOT / "runs/route-sim" / name

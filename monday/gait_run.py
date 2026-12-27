@@ -310,7 +310,7 @@ def panel(session):
             d.arm()
             _, g, _ = idle(d, True, 0.22)
             check(g["proof"] == session.proof, "Controller changed")
-            run(d, name, trace, stop, update)
+            run(d, name, trace, stop, update, vendor=getattr(d, "vendor", Path("/original")))
             d.disarm()
             idle(d, seconds=0.7)
             status = "Completed"

@@ -6,6 +6,10 @@ if ! command -v python3 >/dev/null || ! python3 -c 'import sys; sys.exit(sys.ver
     echo "The laptop needs Python 3.9 or later. Ask the machine owner to provide Python 3."
     exit 1
 fi
+if [ "${1:-}" = "--native" ] && [ -f native.py ]; then
+    shift
+    exec python3 -B native.py "$@"
+fi
 if [ "${1:-}" = "--lite" ]; then
     shift
     exec python3 -B lite.py "$@"

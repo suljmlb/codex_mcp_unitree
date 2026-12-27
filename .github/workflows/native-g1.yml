@@ -1,0 +1,24 @@
+name: G1 CPU simulation
+on:
+  push:
+    branches: [physical_benchmark]
+    paths:
+      - 'monday/**'
+      - 'scripts/system0.py'
+      - '.github/workflows/native-g1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-physics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check native installation, policies, guards and physics without robot or account
+        run: sh monday.sh --native
+      - name: Check operator boundaries without hardware
+        working-directory: monday
+        run: python3 -B -m unittest -q test_native

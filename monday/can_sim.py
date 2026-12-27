@@ -7,6 +7,7 @@ A simulation result can reject a proposed motion. It cannot authorize one.
 
 import importlib.util
 import math
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree as ET
@@ -190,7 +191,12 @@ class Arena:
         m = self.m = arena(self.vendor, bench, pick, **kwargs)
         d = self.d = mj.MjData(m)
         self.driver = driver(m)
-        self.gear = S0.SonicGear(self.vendor / POLICY)
+        if os.getenv("G1_NATIVE_TREE"):
+            from native_engine import PhysicsPolicy
+
+            self.gear = PhysicsPolicy(self)
+        else:
+            self.gear = S0.SonicGear(self.vendor / POLICY)
         ids = np.array([m.joint(n).id for n in NAMES])
         self.q = m.jnt_qposadr[ids]
         self.v = m.jnt_dofadr[ids]
@@ -228,7 +234,6 @@ class Arena:
 
     def advance(self, upper=None, *, navigation=None):
         d = self.d
-        m = self.m
         if upper is not None:
             t = 10 + d.time
             self.clock.monotonic = lambda: t
@@ -247,14 +252,17 @@ class Arena:
             self.pelvis.xmat[6:9],
             [0.0, 0.0, 0.0] if navigation is None else navigation,
         )
+        self.integrate()
+        check(navigation is not None or not self.gear.walking, "Unexpected navigation")
+
+    def integrate(self):
+        m, d = self.m, self.d
         for _ in range(10):
             self.effort = KP * (self.ctrl - d.qpos[self.q]) - KD * d.qvel[self.v]
             d.ctrl[self.act] = self.effort
             mj.mj_step(m, d)
         check(
-            (navigation is not None or not self.gear.walking)
-            and self.pelvis.xmat[8] > math.cos(math.radians(10))
-            and not d.warning.number.any(),
+            self.pelvis.xmat[8] > math.cos(math.radians(10)) and not d.warning.number.any(),
             "Unstable simulated stance",
         )
 

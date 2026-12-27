@@ -310,7 +310,9 @@ def display(feed):
     else:
         name = "none · start with 1 for a live feed or 2 for practice"
     print("\nG1   /   Camera", name)
-    if os.getenv("G1_LAPTOP_MENU"):
+    if os.getenv("G1_NATIVE_TREE"):
+        print("  L  Native CPU · sign in to Codex")
+    elif os.getenv("G1_LAPTOP_MENU"):
         print("  L  Laptop setup · 1 prepare controller / 2 Codex login / 3 camera packages")
     print("  b  SONIC-Gear only · turns, sideways and circle · 1 simulate / 2 record / 3 replay")
     print("  m  Live Codex via MCP · 1 check / 6 simulate / 5 supervised real RGB session")
@@ -318,8 +320,9 @@ def display(feed):
     print("  1  Connect or change camera          2  Replay simulated can views")
     print("  3  Five can positions             4  Ask about one photo or file")
     print("  5  Score a lab walk of 50 cm         6  Score a lab pick and place")
-    print("  7  Read robot data                  8  NVIDIA controller · lab operator")
-    print("  a  Separate comparisons · marker walk and single-photo transfer")
+    if not os.getenv("G1_NATIVE_TREE"):
+        print("  7  Read robot data                  8  NVIDIA controller · lab operator")
+        print("  a  Separate comparisons · marker walk and single-photo transfer")
     print("  9  Show scorecards                  0  Check this computer")
     if feed:
         print("  Enter  Save frame     t  Test feed     x  Close camera")
@@ -380,6 +383,17 @@ def run(flags, runs, exclusive, camera_session):
                 elif key in ("5", "6"):
                     bench.clear_proposal(feed)
                     bench.operator_card(root, key == "5")
+                elif key == "l" and os.getenv("G1_NATIVE_TREE"):
+                    import laptop
+
+                    if not shutil.which("codex") and not yes(
+                        "Download the verified Codex CLI into this checkout"
+                    ):
+                        continue
+                    laptop.ensure_cli()
+                    subprocess.run(["codex", "login"], check=True)
+                elif key in ("a", "7", "8") and os.getenv("G1_NATIVE_TREE"):
+                    print("See NATIVE.md for the dedicated operator terminals.")
                 elif key == "7":
                     probe_menu()
                 elif key == "8":
