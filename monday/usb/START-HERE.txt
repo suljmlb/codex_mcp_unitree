@@ -10,6 +10,11 @@ measure or extra marker is needed for live pick-and-place. Bring a
 tape measure and tape only if you also want to score walking.
 G1-Monday-Checklist.pdf is an optional paper scorecard.
 
+Online alternative with about 3 GB free on x86-64 Linux
+Use the branch checkout and follow monday/NATIVE.md for the CPU
+controller. Run sh monday.sh --native for simulation. CPU packages
+need internet even if you already have the optional transfer folder.
+
 Low on space? Open a terminal inside G1-Monday and read LITE.md.
 Run sh monday.sh --lite to use the small observation menu directly.
 Add --out "/media/USER/DRIVE" with your actual mounted folder to

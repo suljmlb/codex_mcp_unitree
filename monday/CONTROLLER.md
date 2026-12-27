@@ -1,5 +1,7 @@
 # G1 controller checklist for the lab
 
+**Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).
+
 **Scope for Monday** — use the [head camera](README.md) first. The extra steps below are for the operator responsible for the robot. Camera access by itself gives no control over the motors.
 
 For the primary benchmarks use the [operator guide](TASKS.md) with **b** for [SONIC-Gear courses](SONIC_GEAR.md) or **m** for [live Codex](LIVE_CODEX.md). This page covers the separate standard station under **8**. The guarded task panel uses **L → 8**.

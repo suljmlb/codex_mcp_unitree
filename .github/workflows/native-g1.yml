@@ -5,6 +5,8 @@ on:
     paths:
       - 'monday/**'
       - 'scripts/system0.py'
+      - 'tests/native_transfer_check.py'
+      - 'monday.sh'
       - '.github/workflows/native-g1.yml'
   workflow_dispatch:
 permissions:
@@ -22,3 +24,17 @@ jobs:
       - name: Check operator boundaries without hardware
         working-directory: monday
         run: python3 -B -m unittest -q test_native
+      - name: Test private operator connection and fixed can transfer in physics
+        run: |
+          interpreter=$(find monday/runs/native -path '*/python/bin/python3.10' -print -quit)
+          build=$(dirname "$(find monday/runs/native -name simulation.json -print -quit)")
+          xvfb-run -a "$interpreter" -I -B tests/native_transfer_check.py "$build"
+      - name: Check the separate MCP environment on a synthetic frame
+        working-directory: monday
+        run: |
+          python3 -B - <<'PY'
+          import subprocess
+          import mcp_runtime
+          python = mcp_runtime.runtime(lambda _: True)
+          subprocess.run([python, "-I", "-B", str(mcp_runtime.SERVER), "--check"], check=True, timeout=45)
+          PY

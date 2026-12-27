@@ -430,7 +430,8 @@ class Session:
                     keys += ["pick"]
                 if self.profile and self.d.with_hands and self.d.mode == "real":
                     keys += ["mcp"]
-        return keys
+        supported = getattr(self.d, "supported_tasks", None)
+        return [k for k in keys if k in supported] if supported is not None else keys
 
     def attempt(self, kind, *, peer=None):
         if not peer:

@@ -1,6 +1,8 @@
 # G1 Lite · low-space lab plan
 
-**Start here if the laptop cannot store the controller image.** Bring the same empty red Coca-Cola can and one green A4 sheet. No measurements, marks, calibration or flash drive are required. Lite never starts Docker, installs packages, connects to a controller or sends motion commands. It uses Python 3.9+ on Linux.
+**Lite is for observation only.** For the walking controller and live hand tasks without Docker, use the [full branch and native CPU guide](https://github.com/suljmlb/codex_mcp_unitree/blob/physical_benchmark/monday/NATIVE.md) on x86-64 Linux with about 3 GB free. The standalone Lite archive omits the controller.
+
+**Start here if the laptop cannot run the controller.** Bring the same empty red Coca-Cola can and one green A4 sheet. No measurements, marks, calibration or flash drive are required. Lite never starts Docker, installs packages, connects to a controller or sends motion commands. It uses Python 3.9+ on Linux.
 
 [Download only G1 Lite](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) and extract it to a writable folder. Open a terminal in `G1-Lite` or in the full checkout. Run
 

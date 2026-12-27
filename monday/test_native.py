@@ -89,7 +89,11 @@ class NativeTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "Linux local transport")
     def test_single_peer_no_reconnection(self):
-        with native_link.listener() as server:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native_link, "endpoint", return_value=Path(tmp) / "test.sock"),
+            native_link.listener() as server,
+        ):
             pipe = native_link.Link(server, {"hello": True})
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
                 client.connect(str(native_link.endpoint()))
@@ -101,6 +105,20 @@ class NativeTests(unittest.TestCase):
                 pipe.poll()
             self.assertTrue(pipe.lost)
             self.assertIsNone(pipe.poll())
+
+    def test_operator_panel_offers_only_guarded_native_tasks(self):
+        from tasks import Session
+
+        d = native_link.NativeGear("real")
+        s = Session(d, None)
+        self.assertEqual(s.options(), ["check"])
+        s.proof = "confirmed"
+        d.with_hands = False
+        self.assertEqual(s.options(), ["check", "routes"])
+        d.with_hands = True
+        self.assertEqual(s.options(), ["check", "routes", "park"])
+        s.parked = True
+        self.assertEqual(s.options(), ["unpark", "live"])
 
     def test_manifest_only_cpu(self):
         packages = json.loads((ROOT / "native-linux.json").read_text())

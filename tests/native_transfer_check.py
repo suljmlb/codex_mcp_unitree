@@ -1,0 +1,166 @@
+"""Offline actuator and loopback checks. No Codex, physical camera or robot.
+
+This is a fixed test input for contact dynamics, not a demonstration of agent
+success. It runs outside the deployment kit and is never read by a live session.
+"""
+
+import sys
+from pathlib import Path
+
+
+def check_operator_link():
+    """Exercise the Linux operator client with a private fake peer and replay photo."""
+    import tempfile
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import patch
+
+    import native_link
+    from native_engine import configuration
+    from task_guard import PROTOCOL
+    from tasks import packet
+    from vision import ROOT, Feed, check
+
+    cfg = configuration("sim", True)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(native_link, "endpoint", return_value=Path(tmp) / "test.sock"),
+        native_link.listener() as server,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        driver = native_link.NativeGear("sim", Path(tmp))
+        link = native_link.Link(server, cfg.to_dict())
+        try:
+            feed = Feed("replay", Path(tmp))
+            feed.accept(0, next((ROOT / "frames").glob("*.jpg")).read_bytes())
+            driver.head_frame()
+            start = pool.submit(driver.connect)
+            end = time.monotonic() + 3
+            while not start.done():
+                check(time.monotonic() < end, "Missing client handshake")
+                link.poll()
+                time.sleep(0.001)
+            start.result()
+            now = time.monotonic()
+            guard = dict(
+                protocol=PROTOCOL,
+                mode="sim",
+                epoch="f" * 32,
+                ready=True,
+                fault=None,
+                time=now,
+                applied=[0.0] * 3,
+            )
+            state = dict(
+                q=[0.0] * 43,
+                dq=[0.0] * 43,
+                action=[0.0] * 43,
+                floating_base_pose=[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+                g1_guard=guard,
+            )
+            link.report(dict(stamp=now, active=True, healthy=True, state=state))
+            while native_link.STATE not in driver.latest and not driver.error:
+                check(time.monotonic() - now < 0.1, "Controller response late")
+                time.sleep(0.001)
+            driver.arm()
+            request = packet(driver, "check", "a" * 32, 0, "begin")
+            driver.send(request)
+            check(link.poll() == request, "Operator request changed")
+            link.close()
+            driver.thread.join(1)
+            check(driver.error and not driver.thread.is_alive(), "Lost peer was not detected")
+            print("Linux task client, replay and lost connection passed")
+        finally:
+            driver.close()
+            link.close()
+
+
+def test_physics(base):
+    from can_benchmark import Rig
+    from can_sim import Arena
+    from live_motion import Arm
+    from native_engine import PhysicsPolicy
+    from vision import check
+
+    vendor = base / "original"
+    scene = Arena(
+        vendor, dict(page=[0.378, -0.044], z=0.762, height=0.122, radius=0.033), [0.344, 0.167]
+    )
+    check(isinstance(scene.gear, PhysicsPolicy), "Expected native CPU simulation")
+    if sys.platform == "linux":
+        import mujoco as mj
+
+        with mj.Renderer(scene.m, 450, 800) as renderer:
+            frame = scene.render(renderer)
+            check(frame.shape == (450, 800, 3) and frame.std() > 1, "Invalid simulated head RGB")
+        print("Rendered a simulated RGB head frame")
+    robot = Rig(scene, None)
+    robot.run("check")
+    arm = Arm(vendor, robot, scene.state(), 0.5)
+    peak = 0
+    clear = 0
+    supported = None
+    for step in [
+        "present",
+        (6, 0, -5),
+        (1, 0, -7),
+        (3, -4, -5),
+        (-1, -7, 0),
+        (1, -5, 0),
+        (0, -2, 0),
+        "grasp",
+        (0, 0, 7),
+        (0, -8, 0),
+        (0, -8, 0),
+        (2, -7, 0),
+        (0, -7, 0),
+        (0, 0, -7),
+        "release",
+        (-1, 7, 0),
+        (-2, 7, 0),
+        (-1, 7, 1),
+        (-1, 7, 2),
+    ]:
+        verb, args = (step, []) if isinstance(step, str) else ("nudge", list(step))
+        path = arm.plan(scene.state(), verb, args)
+        if verb == "release":
+            supported = scene.contacts()[3]
+        robot.run("live", path)
+        for _ in range(70):
+            scene.advance(path.end)
+        arm.accept(path, scene.state())
+        peak = max(peak, scene.d.body("can").xpos[2] - 0.762 - 0.061)
+    for _ in range(155):
+        scene.advance()
+        feet, digits, other, support, _, _ = scene.contacts()
+        obj = scene.d.body("can")
+        if len(feet) == 2 and support and not digits and not other and obj.xmat[8] > 0.995:
+            clear += 1
+    x, y, _ = obj.xpos
+    margin = min(0.097 - 0.033 - abs(x - 0.378), 0.1405 - 0.033 - abs(y + 0.044))
+    print(
+        "Fixed simulation only. Peak lift (mm)",
+        round(peak * 1000, 1),
+        "support before release",
+        supported,
+        "inside margin (mm)",
+        round(margin * 1000, 1),
+        "clear steps",
+        clear,
+        flush=True,
+    )
+    check(
+        peak > 0.012 and supported and margin > 0 and clear == 155,
+        "Fixed simulation did not complete",
+    )
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "monday"))
+    from native_worker import activate
+
+    tree = Path(sys.argv[1]).resolve(strict=True)
+    activate(tree)
+    if sys.platform == "linux":
+        check_operator_link()
+    test_physics(tree)

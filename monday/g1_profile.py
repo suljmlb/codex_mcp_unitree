@@ -26,7 +26,10 @@ def approved(settings, operator=input):
     print("Operator only. The vendor real-mode override would set waist pitch KD to -5.")
     print("Use the lab's independently validated profile for this G1 revision and firmware.")
     print("Stop if unavailable. Do not copy a simulator value or guess.")
-    value = float(operator("Site-approved waist pitch KD, or Enter to cancel > ").strip())
+    answer = operator("Site-approved waist pitch KD, or Enter to cancel > ").strip()
+    if not answer:
+        raise RuntimeError("No approved hardware profile")
+    value = float(answer)
     if not math.isfinite(value) or value != kd[14]:
         raise RuntimeError("This hardware profile was not simulated. Do not launch.")
     print("Proposed KP", kp, "\nProposed KD", kd)

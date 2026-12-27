@@ -1,5 +1,7 @@
 # SONIC-Gear only · System 0 locomotion
 
+**Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).
+
 **Menu b.** How accurately does the G1 follow a course, maintain balance and come to rest? A trained operator selects a fixed course. The local controller uses NVIDIA Decoupled WBC (`gear_wbc`, the pinned Balance and Walk models). No Codex participant, cloud request, visual steering, target marker, table or Dex3 hands are needed.
 
 [Operator procedure, section A2](TASKS.md#controller-courses) · [Camera choices](README.md) · [Separate live Codex task](LIVE_CODEX.md)
@@ -19,7 +21,7 @@ The IMU supplies heading. Joint motion and a planted-foot assumption estimate di
 
 ## Run from the kit
 
-1. **Rehearse disconnected.** After `sh monday.sh --setup`, open `sh monday.sh` and choose **b → 1**. For controller-only setup without downloading the Codex tools, use **L → 1** from the menu instead of `--setup`. This runs seven physics cases in an isolated container. Choose **b → 3** for the reports. Inspect settling, tilt and tracking. These runs omit the real robot network and cannot verify physical stopping.
+1. **Rehearse disconnected.** The CPU command `sh monday.sh --native` runs all seven courses. With Docker, after `sh monday.sh --setup`, open `sh monday.sh` and choose **b → 1**. For controller-only setup without downloading the Codex tools, use **L → 1** from the menu instead of `--setup`. The Docker route runs the physics cases in an isolated container. Choose **b → 3** for the reports. Inspect settling, tilt and tracking. These runs omit the real robot network and cannot verify physical stopping.
 2. **Prepare with the operator.** Follow [operator checks](TASKS.md#operator-checks) and [section A2](TASKS.md#controller-courses). Finish locomotion before setting up the table. Use an unloaded 29-joint G1 in its low-elbow neutral stance. Skip tabletop `park`. The operator can use the hands-disabled `body` profile. Check support, clear floor in every direction, possible overshoot, tether twist and independent stop.
 3. **Monitor locally.** Real courses require live head RGB for recording and freshness checks. Use **1** and **t**. After the operator commissions the controller and completes `check`, select **b → 2** and authorize local recording once. Keep the camera terminal open. The operator selects `routes` in the task panel, approves one course and reviews the actual stop before the next. Reassess clearance at each new position. There is no automatic hardware batch.
 4. **Stop and review.** Use the independent physical stop and site procedure for danger. Enter in the active task panel or monitor, or **Stop course** in the browser, requests a software abort. Closing a tab does nothing. An uncertain result ends the session for review. There is no automatic retry or return.

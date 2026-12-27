@@ -65,7 +65,7 @@ def closed_loop(vendor, model, settings):
         link.peer = a
         a.setblocking(False)
         for i in range(270):
-            time.sleep(max(0., start+i*.02-time.monotonic()))
+            time.sleep(max(0.0, start + i * 0.02 - time.monotonic()))
             now = time.monotonic()
             obs = arena.state()
             for k in ("q", "dq", "tau_est"):

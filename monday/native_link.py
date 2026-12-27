@@ -109,6 +109,7 @@ class NativeGear(TaskGear):
     """Keep the same task guard, camera freshness, idle and operator checks."""
 
     conn = None
+    supported_tasks = frozenset({"check", "routes", "park", "live", "unpark"})
 
     def connect(self):
         import cv2

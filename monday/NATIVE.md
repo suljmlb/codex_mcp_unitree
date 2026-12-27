@@ -4,7 +4,7 @@
 
 ## First run
 
-Use an ordinary account on x86-64 Linux with system Python 3.9+ and internet. Start with about **3 GB free** for the checkout, native build, downloads and initial tests. Plan extra space for videos and repeated recordings. Use one writable, executable local disk. No external drive, Docker, NVIDIA GPU, ROS installation or administrator access is needed for CPU inference. SSH head RGB requires camera access on the robot computer. Live simulation rendering needs working OpenGL on the laptop.
+Use an ordinary account on x86-64 Linux with glibc 2.28+, system Python 3.9+ and internet. Start with about **3 GB free** for the checkout, native build, downloads and initial tests. Plan extra space for videos and repeated recordings. Use one writable, executable local disk. No external drive, Docker, NVIDIA GPU, ROS installation or administrator access is needed for CPU inference. SSH head RGB requires camera access on the robot computer. Live simulation rendering needs working OpenGL on the laptop.
 
 From the physical_benchmark checkout root run
 
@@ -12,7 +12,7 @@ From the physical_benchmark checkout root run
 sh monday.sh --native
 ```
 
-This downloads 45 pinned files (264 MB) and builds a private Python 3.10 environment. The extracted dependencies use about 910 MB. Interrupted downloads can reuse complete verified files. A fresh installation checks SDK imports, both model hashes, CPU outputs, joint layout, guard expiry and closed-loop physics. It then runs the seven walking checks. Save the output in `monday/runs/route-sim/`. Reuse that checkout. If this fails, keep the diagnostics and use [Lite](LITE.md) for observation only.
+This downloads 45 pinned files (264 MB) and builds a private Python 3.10 environment. The extracted dependencies use about 910 MB. Interrupted downloads can reuse complete verified files. A fresh installation checks SDK imports, both model hashes, CPU outputs, joint layout, guard expiry and closed-loop physics. It then runs the seven walking checks. The reports are saved under `monday/runs/route-sim/`. Reuse that checkout. If this fails, keep the diagnostics and use [Lite](LITE.md) for observation only.
 
 ## Camera and rehearsal
 
@@ -22,8 +22,31 @@ sh monday.sh --native menu
 
 - **b → 3** opens the course replays. **b → 1** repeats physics.
 - **L** signs in to Codex with a temporary home, offering a verified CLI download if needed. **m → 1** checks the real MCP server using a synthetic image. This may fetch the separate MCP interpreter. **m → 6 → c** runs one real Codex participant against a random simulated can and sheet. It requires internet and permission to share the rendered images. Use a normal graphical desktop, or set `MUJOCO_GL=egl` if the lab supports headless EGL.
-- **1** opens the lab-approved unmirrored head camera. Use **t** for continuity. The real operator path requires live SSH, raw ROS or a directly connected head camera, synchronized clocks, and fresh frames. The private Python includes OpenCV and SSH support. Use the laptop's SSH client. For an existing ROS feed the normal checkout menu can own the camera instead. Never run two camera owners.
+- **1** opens the lab-approved unmirrored head camera. Use **t** for continuity. The real operator path requires live SSH, raw ROS or a directly connected head camera, synchronized clocks, and fresh frames. The private Python includes OpenCV. Use the laptop's SSH client and the lab's approved camera computer login. For an existing ROS feed the normal checkout menu can own the camera instead. Never run two camera owners.
 - Keep `runs/episodes/<id>/` including the local browser replay, action records, photos and interrupted attempts. Simulation outcomes and real outcomes must be reported separately.
+
+## Simulation results
+
+**27 December 2026 UTC · development runs.** The pinned Linux installer and seven courses also ran on [Ubuntu 22.04](https://github.com/suljmlb/codex_mcp_unitree/actions/runs/52059078980). These specific numbers are from local Apple Silicon runs with the same CPU policy adaptation and MuJoCo 3.3.1. The 100-step comparison against the project’s System 0 implementation found a maximum absolute joint target difference of 0.000000611 radians. The separate 270-tick run switched to zero navigation after an intentionally missed heartbeat. A physical halt, latency under load and safe recovery remain unverified.
+
+| Course | Simulated foot positions and heading |
+|---|---|
+| Short checks | 30.14° pivot, 15 cm out and back with 1.6 cm return error, 89.59° quarter circle |
+| Half turn | 179.58°, 1.47 cm from origin |
+| Full turn | 359.96°, 0.69 cm from origin |
+| Sideways | 1.024 m left, 2.060 m right, 1.026 m left. Ended 10.59 cm from origin, mostly fore-aft drift |
+| Circle | 3 of 3 checkpoints in sequence, radial RMS error 2.62 cm, 1.45 cm from origin |
+
+**Four live Codex sessions in randomized simulation.** The agent received only rendered head RGB for vision. A new scene was generated each time. The scorer used the simulator’s contacts and poses separately. The simulator uses a simplified red can and pauses physics between decisions. It does not measure real grip retention during network delays. Open `output/g1-native/trials.html` from the Git checkout for all 70 agent views, decisions and reports. No private session logs are included.
+
+| Attempt | Lift | Outcome |
+|---|---|---|
+| 1 | 0 mm | Stopped after a missed grasp. Guidance was updated to check hand height visually. |
+| 2 | 19.91 mm | Stopped on possible slip. Three simulated fingers maintained contact during the lift. |
+| 3 | 19.99 mm | Stopped on possible slip. Guidance was updated to compare rim, surface markings and finger motion against the background. |
+| 4 | 39.40 mm | Completed. At least three digits touched while raised, maximum tilt 1.68°, supported before release, 59.35 mm inside the green area, upright and free of finger contact for 20.92 simulated seconds. |
+
+Only one of these four attempts finished the transfer. The prompt changed between attempts, so these runs cannot establish a success rate for the current prompt. A separate regression in `tests/native_transfer_check.py` used fixed simulated actions and reached a 35.3 mm lift with a supported release. That test is outside the deployment kit and carries no credit for live Codex.
 
 ## Physical operator only
 
@@ -41,6 +64,6 @@ Keep the camera menu open. The operator uses **two other local terminals in this
 
 ## Design and limits
 
-The build stages the pinned NVIDIA Decoupled WBC (`gear_wbc`) on CPU. It keeps NVIDIA's robot model, whole-body policy, interpolation, joint safety monitor, G1Env hardware interface, SDK and command senders. The lower policy uses ONNX Runtime with NumPy arrays. Unused training tensor wrappers, ROS visualization, and the vendor simulator are excluded from the native process. A private Linux Unix socket connects one local task client to the 50 Hz control loop. It accepts only guarded task messages. Raw motor targets are never an MCP tool.
+The build stages the pinned [NVIDIA Decoupled WBC](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md) (`gear_wbc`) on CPU. This is a project-specific adaptation. NVIDIA's documented deployment uses Docker. It keeps NVIDIA's robot model, whole-body policy, interpolation, joint safety monitor, G1Env hardware interface, SDK and command senders. The lower policy uses ONNX Runtime with NumPy arrays. Unused training tensor wrappers, ROS visualization, and the vendor simulator are excluded from the native process. A private Linux Unix socket connects one local task client to the 50 Hz control loop. It accepts only guarded task messages. Raw motor targets are never an MCP tool.
 
 The seven course simulations use the native lower policy with the project's floating-base MuJoCo physics and existing interpolation harness. A separate closed-loop check exercises the full CPU policy, safety monitor, guard and local packet path. The virtual can session uses physics for motion and scoring. No simulated scene state is provided to Codex. None of these checks establishes real-time scheduling, motor compatibility, friction, hand calibration or grasp success on the lab G1.

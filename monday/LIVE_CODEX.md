@@ -1,5 +1,7 @@
 # Live Codex · stationary head RGB pick-and-place
 
+**Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).
+
 **Menu m.** Can one live Codex session find an empty red Coca-Cola can, lift it and place it upright on a green A4 sheet while the G1 stays in place? The challenge is to see the effect of each move and decide what to do next.
 
 [Operator procedure, section B](TASKS.md#live-rgb) · [Camera choices](README.md) · [Separate SONIC-Gear courses](SONIC_GEAR.md)
@@ -18,7 +20,7 @@ From the GitHub branch run `sh monday.sh --setup` once, then `sh monday.sh`. The
 | Stage | Action and expected evidence |
 |---|---|
 | Local check | **m → 1** checks MCP and compares a synthetic JPEG byte for byte. Replay must reject transfer. A Git-only checkout may offer a one-time runtime download. |
-| Interactive simulation | **L → 1** prepares the pinned controller. **L → 2** signs in for this menu. **m → 6 → c** runs the live participant in a new MuJoCo scene with a browser monitor. Needs internet, sharing permission and Docker graphics through EGL. The worker has no robot network. |
+| Interactive simulation | Use **L** in the CPU menu or **L → 2** after Docker setup. **m → 6 → c** runs the live participant in a new MuJoCo scene with a browser monitor. Needs internet, sharing permission and OpenGL on CPU or EGL in Docker. This worker does not connect to the G1. |
 | Camera only | With permission use **1**, then **t** to verify an unmirrored head feed. **m → 2 → c** checks one JPEG with observation tools only. Its separate left/right question does not constrain the live layout. |
 | Physical episode | First follow [operator checks](TASKS.md#operator-checks) and [section B](TASKS.md#live-rgb). Requires a commissioned 29-joint G1 and both Dex3 hands. The operator performs `check → park` with both arm sweeps clear, secures the workspace for arranging the table, then uses `live`. **m → 5 → c** consents to local recording and up to 40 head images sent to Codex. |
 | Review | Use **6 → 6** with the ended physical episode ID, then **9**. Independently verify lift, retention, supported release, entire base on green, hand clear and three seconds upright without a drop or assistance. Record interventions and incomplete attempts. |

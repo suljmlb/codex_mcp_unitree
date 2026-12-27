@@ -2,7 +2,9 @@
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
-**Low on disk space?** [Download G1 Lite directly](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) · [Backup benchmarks and USB instructions](monday/LITE.md). Extract the ZIP, open its folder and run `sh monday.sh --lite`. Python 3.9+ is enough for replay, local capture over an existing SSH camera connection and observer scores. No Docker or package installation. Lite sends no motion commands.
+**Start with [SONIC-Gear on CPU](monday/NATIVE.md).** On x86-64 Linux, allow about 3 GB free. The CPU version runs the walking benchmarks and the live RGB task without Docker. It is experimental. Read the [simulation results and limitations](monday/NATIVE.md#simulation-results) before attempting hardware. No physical G1 has been validated here.
+
+**For observation only** [Download G1 Lite directly](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) · [Backup benchmarks and USB instructions](monday/LITE.md). Extract the ZIP, open its folder and run `sh monday.sh --lite`. Python 3.9+ is enough for replay, local capture over an existing SSH camera connection and observer scores. No Docker or package installation. Lite sends no motion commands.
 
 [Optional digital scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
 
@@ -18,7 +20,22 @@ cd codex_mcp_unitree
 sh monday.sh --check
 ```
 
-Without Git, [download the branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip), extract it and run the check from its top folder. If the controller image is missing, plan for about **50 GB free on Docker's disk**. If space is tight, run `sh monday.sh --lite` instead of setup. A flash drive can hold the kit and results. Docker keeps its own image storage.
+Without Git, [download the branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip), extract it and run the check from its top folder. Use Python 3.9+ and a normal account. With permission to download about 264 MB of CPU dependencies, run these commands in order.
+
+```sh
+sh monday.sh --native
+sh monday.sh --native menu
+```
+
+The first command installs locally and simulates seven courses, with no connection to the robot. In the menu use **b → 3** for replays, **m → 1** for the MCP self-test and **L** to sign in. With permission to send simulated images choose **m → 6 → c** for one live randomized trial. Codex and MCP can require additional downloads. Keep this checkout and reopen the menu with the second command.
+
+**For hardware**, a trained operator must independently verify a controller profile for the exact G1 and firmware, including waist pitch damping. Missing or mismatched profile means no physical launch. See [operator instructions for CPU](monday/NATIVE.md#physical-operator-only). Both modes need a compatible 29-joint G1, an isolated wired connection and live head RGB. Manipulation needs both Dex3 hands. No command above starts physical control.
+
+**Using a setup agent?** Run `sh monday.sh --agent` from the checkout. It can download the CLI into this project if needed. Sign in on the trusted laptop and give the agent this request.
+
+> Read AGENTS.md and HANDOFF.md. Check disk space first. Prepare the CPU version with --native and rehearse both benchmarks disconnected. Skip Docker. Leave camera sharing, physical startup and movement approvals to the operator. Use G1 Lite for observation if the CPU checks fail.
+
+## Optional Docker installation
 
 With enough space and lab permission to download and use Docker, run
 
@@ -28,10 +45,6 @@ sh monday.sh
 ```
 
 To reopen the same menu later, use just `sh monday.sh`.
-
-**To start with the Linux coding agent**, run `sh monday.sh --agent` from the checkout. It can download the CLI into this project if needed. Sign in on the trusted laptop and give the agent this request.
-
-> Read AGENTS.md and HANDOFF.md. Check disk space first. Use G1 Lite if storage is tight. Otherwise set up both benchmarks from GitHub and help me rehearse in simulation. Leave camera sharing, physical startup and movement approvals to the operator.
 
 **Allow time for the first download.** The branch includes the code, models, robot geometry, SDK files, browser views and guides. Setup fetches up to 10.6 GB from Docker Hub, GitHub and Python package hosting, including the pinned 10.3 GB NVIDIA image. At 100 Mbps a full download takes about 14 minutes under ideal conditions, plus time to unpack and check the software. The lab can run setup ahead of time under the same account, without a G1 or a Codex login.
 
@@ -43,16 +56,16 @@ To reopen the same menu later, use just `sh monday.sh`.
 | `sh monday.sh` | Open the menu. Use **b → 1** for controller simulation or **L → 2** then **m → 6** for live Codex in simulation with image permission. |
 | `sh monday.sh --download` | Optional resumable cache for unreliable networks. Rerun to resume, then use `--setup`. Needs about 11 GB extra space. Skip this on a normal setup. |
 
-**Lab prerequisites.** Use x86-64 Linux with Python 3.10–3.12 recommended, an NVIDIA GPU and driver, local Docker Engine with GPU access, NVIDIA Container Toolkit and about 50 GB free on Docker's disk. The menu starts on Python 3.9+. The launcher leaves system drivers and networking to the lab. [NVIDIA setup](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
+**Docker prerequisites.** Use x86-64 Linux with Python 3.10–3.12 recommended, an NVIDIA GPU and driver, local Docker Engine with GPU access, NVIDIA Container Toolkit and about 50 GB free on Docker's disk. The menu starts on Python 3.9+. The launcher leaves system drivers and networking to the lab. [NVIDIA setup](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
 
 ## Choose the benchmark
 
 | Guide | What the G1 does | First disconnected checks | Physical session after operator commissioning |
 |---|---|---|---|
-| [Live Codex over MCP](monday/LIVE_CODEX.md) | Stays in place. One agent attempts to move a red Coca-Cola can onto green A4 paper using fresh head RGB. | **m → 1** tests MCP locally. **L → 1**, **L → 2**, then **m → 6** for interactive simulation with internet and consent. | [Section B](monday/TASKS.md#live-rgb) · operator `check → park → live`, then **m → 5** |
-| [SONIC-Gear only](monday/SONIC_GEAR.md) | Turns 180° or 360° in place, walks sideways 1 m left / 2 m right / 1 m left or walks a circle. | **L → 1**, then **b → 1** for all seven cases including short checks. **b → 3** opens replays. | [Section A2](monday/TASKS.md#controller-courses) · operator `check`, camera **b → 2**, operator `routes` |
+| [Live Codex over MCP](monday/LIVE_CODEX.md) | Stays in place. One agent attempts to move a red Coca-Cola can onto green A4 paper using fresh head RGB. | **m → 1** tests MCP locally. Sign in with **L** on CPU or **L → 2** after Docker setup, then **m → 6** for interactive simulation with internet and consent. | [Section B](monday/TASKS.md#live-rgb) · operator `check → park → live`, then **m → 5** |
+| [SONIC-Gear only](monday/SONIC_GEAR.md) | Turns 180° or 360° in place, walks sideways 1 m left / 2 m right / 1 m left or walks a circle. | **--native** runs all seven. Use **b → 1** to repeat all cases including short checks. **b → 3** opens replays. | [Section A2](monday/TASKS.md#controller-courses) · operator `check`, camera **b → 2**, operator `routes` |
 
-A successful `--setup` covers **L → 1**, **m → 1** and the local camera packages. Only sign in with **L → 2** for the separate vision participant. For hardware, **1** opens a head feed and **t** checks continuity. Leave that terminal open. With permission, **m → 2** tests one observation without motion tools.
+In the Docker menu, a successful `--setup` covers **L → 1**, **m → 1** and the local camera packages. Only sign in with **L → 2** for the separate vision participant. For hardware, **1** opens a head feed and **t** checks continuity. Leave that terminal open. With permission, **m → 2** tests one observation without motion tools.
 
 **Physical validation is outstanding.** The controller can change robot mode and move fingers on startup. A trained operator must review the controller changes, verify in isolated simulation, provide physical support and independently test stopping before any real trial. Read [the operator guide](monday/TASKS.md) before using the physical panels. Closing the camera menu cannot stop the G1.
 
@@ -64,11 +77,13 @@ A successful `--setup` covers **L → 1**, **m → 1** and the local camera pack
 
 **Watch and replay.** The local browser shows the trial. Live episodes include the exact images sent to Codex, public visual cues, commands and responses. Keep each complete folder under `runs/episodes/<id>/` or `runs/routes/<id>/` in the active kit. Open `replay.html` locally. Score an ended physical transfer with **6 → 6**, then **9**. Use **b → 3** for courses. Browser stop buttons request software aborts. Keep the independent physical stop available.
 
-**Separate comparisons.** Menu **a** includes a marker walk and single-photo decisions. **m → 3**, **m → 4** and **L → 9** exercise the older measured transfer. Its fixture, positioning guide and [simulation video](output/g1-can/transfer.mp4) belong only to that comparison.
+**Separate comparisons in Docker only.** Menu **a** includes a marker walk and single-photo decisions. **m → 3**, **m → 4** and **L → 9** exercise the older measured transfer. Its fixture, positioning guide and [simulation video](output/g1-can/transfer.mp4) belong only to that comparison.
 
 ## Examples from simulation
 
-**Evidence so far.** In one simulation, replaying image-based choices lifted the can 35.7 mm and placed it upright with 12.8 mm of green beyond its base. In a different layout, the can slipped after a 28.6 mm lift. An added finger check then stopped a replay of that carry. Neither result establishes physical readiness or a success rate. The CLI integration test used scripted local replies. [See the test details](HANDOFF.md#live-episode-evidence).
+**Native CPU** completed all seven walking simulations. One of four live Codex development trials placed the simulated can. [See the measurements](monday/NATIVE.md#simulation-results) and open [all 70 head images and decisions](output/g1-native/trials.html) locally in a browser. The examples below use the earlier harness.
+
+**Earlier evidence.** In one simulation, replaying image-based choices lifted the can 35.7 mm and placed it upright with 12.8 mm of green beyond its base. In a different layout, the can slipped after a 28.6 mm lift. An added finger check then stopped a replay of that carry. Neither result establishes physical readiness or a success rate. The CLI integration test used scripted local replies. [See the test details](HANDOFF.md#live-episode-evidence).
 
 | Operator choice | Target | Example from one disconnected simulation |
 |---|---|---|
