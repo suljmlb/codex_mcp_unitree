@@ -2,9 +2,11 @@
 
 **These are experimental motion commands.** They can send real targets to a specially prepared NVIDIA controller. Physical validation is outstanding. Try the disconnected rehearsal first. A lab operator should review this page before Monday.
 
+**Pick the experiment before setup.** Read [SONIC-Gear only](SONIC_GEAR.md) for controller courses or [live Codex](LIVE_CODEX.md) for stationary can transfer. Both require the [operator checks](#operator-checks) before hardware. Then go directly to [A2](#controller-courses) or [B](#live-rgb). Sections A and C are independent comparisons. The primary tests require neither a target marker nor a measured tabletop.
+
 ## Before the visit
 
-**The laptop can supply the controller.** The robot still needs developer access, a working wired connection and the right hands. The lab need not have NVIDIA's controller, its source repository or its models already installed. The portable route is for a local x86-64 Linux machine. NVIDIA recommends Ubuntu 22.04 with an NVIDIA GPU and driver, Docker Engine and NVIDIA Container Toolkit. Check that the borrowing account can use Docker and has sufficient storage. [NVIDIA setup and operation](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
+**The laptop can supply the controller.** The robot still needs developer access, a working wired connection and a compatible 29-joint body. The tabletop trial additionally requires two working Dex3 hands. The lab need not have NVIDIA's controller, its source repository or its models already installed. The portable route is for a local x86-64 Linux machine. NVIDIA recommends Ubuntu 22.04 with an NVIDIA GPU and driver, Docker Engine and NVIDIA Container Toolkit. Check that the borrowing account can use Docker and has sufficient storage. [NVIDIA setup and operation](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)
 
 The transfer folder is about 10.6 GB. The image expands to about 20.6 GB of layers. I suggest about 50 GB free on the Docker disk to allow for import and temporary storage. Actual usage varies with Docker's storage settings and any existing layers.
 
@@ -12,11 +14,11 @@ The transfer folder is about 10.6 GB. The image expands to about 20.6 GB of laye
 
 > We’re bringing a controller kit for supervised G1 tests on Monday. Can we use an x86-64 Linux laptop with Python 3.10–3.12, Docker with NVIDIA GPU access, about 50 GB of free disk space and internet? We need a wired connection to a 29-joint G1, its head color camera and permission to send individual photos to Codex. Can an operator supervise with physical support and a tested independent stop? For the table trial, can you provide two working Dex3 hands, a validated finger effort limit and a clear, reachable table? We’ll bring the models and controller files.
 
-**Bring** one empty, dry, undented red Coca-Cola can and one [green A4 printout](G1-Green-A4.pdf). No positioning guide or measurement is needed for the live RGB session in section B. For the separate walk bring tape and a tape measure. It uses the green sheet upright as a target. Keep the table out of the way for walking and the initial arm movement.
+**Bring** one empty, dry, undented red Coca-Cola can and one [green A4 printout](G1-Green-A4.pdf). No positioning guide or measurement is needed for the live RGB session in section B. Only the optional straight walk in section A uses an upright green sheet as a target. Tape and a tape measure help score walking independently. Keep the table out of the way for walking and the initial arm movement.
 
 ## One command on the lab laptop
 
-Copy the **entire transfer folder** to the USB drive. Use a trusted Linux laptop and an individual account with a writable home directory. Open the USB folder containing `START-HERE.txt` in a terminal and run
+From Git, open the `physical_benchmark` checkout root and run `sh monday.sh --check`, then `sh monday.sh`. For USB, copy the **entire transfer folder** to the drive. Use a trusted Linux laptop and an individual account with a writable home directory. Open the USB folder containing `START-HERE.txt` in a terminal and run
 
 ```sh
 sh monday.sh
@@ -33,8 +35,8 @@ The first screen checks the machine without starting a controller, connecting to
 | **L → 3** | Set up OpenCV and NumPy if missing. The transfer folder includes packages for Linux x86-64 Python 3.10–3.12. Other versions may require Python venv support and internet. |
 | **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **b → 1** after **L → 1** | Simulate turns, sideways travel and a circle. **b → 3** opens the reports. See A2 for the real workflow. |
-| **L → 9** after **L → 1** | Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
-| **m → 4 → c** after **L → 1** and **L → 2** | With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
+| **L → 9** after **L → 1** | **Measured comparison only.** Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
+| **m → 4 → c** after **L → 1** and **L → 2** | **Measured comparison only.** With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
 | **m → 1** | Test MCP offline. The USB includes private Python and the MCP packages for Linux x86-64. A clone without the cache can download them with permission. |
 | **m → 2 → c** | After opening a feed, ask the actual Codex agent for one MCP observation. Only `get_task` and `observe` are available. Try replay before the live camera. |
 | **2**, then **4** | Try a single synthetic red-can view. **a → 3** rehearses both command paths using simulated readings. Neither action can drive the robot. |
@@ -54,13 +56,13 @@ On a desktop, panels open in separate terminals. If no supported terminal app is
 
 ## Operator checks
 
-1. **Isolate and verify.** Review the generated `REVIEW.diff` and `decoupled_wbc/control/task_guard.py` in the printed folder. Compare the files and joint layout with the site configuration. Run the offline rehearsal and isolated simulation before any physical commands. Use the vendor’s normal simulator activation procedure. Verify client loss, stale video, interruption, stop and recovery. The supplied simulated can views are independent scene fixtures. The vendor cautions that its hand model is unstable in this [simulation scene](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/robot_model/model_data/g1/scene_43dof.xml#L1-L4). A simulated closure cannot certify a grasp. Close simulation and its task panel before changing to hardware.
-2. **Camera.** Use **1 → 1** for SSH to the camera computer, **1 → 3** for a raw ROS topic, or **1 → 5** for a directly attached camera. Check the live head view with **t**. No wrist or depth camera is needed. Synchronize laptop and camera computer wall clocks. Frames older than 0.5 s are rejected. TeleImager, compressed ROS, replay and saved files support observations only. Use **a → 5** for a local walk target check or **a → 6** for a local can and paper check. A color check cannot establish physical clearance.
+1. **Isolate and verify.** Review the generated `REVIEW.diff` and `decoupled_wbc/control/task_guard.py` in the printed folder. Compare the files and joint layout with the site configuration. Run the offline rehearsal and isolated simulation before any physical commands. Use the vendor’s normal simulator activation procedure. Verify client loss, stale video, interruption, stop and recovery. The six replay photos are fixed fixtures. Only the interactive simulation in **m → 6** updates the head view after a movement. The vendor cautions that its hand model is unstable in this [simulation scene](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/robot_model/model_data/g1/scene_43dof.xml#L1-L4). A simulated closure cannot certify a grasp. Close simulation and its task panel before changing to hardware.
+2. **Camera.** Use **1 → 1** for SSH to the camera computer, **1 → 3** for a raw ROS topic, or **1 → 5** for a directly attached camera. Check the live head view with **t**. No wrist or depth camera is needed. Synchronize laptop and camera computer wall clocks. Frames older than 0.5 s are rejected. TeleImager, compressed ROS, replay and saved files support observations only. For the separate comparisons only, use **a → 5** for the walk marker or **a → 6** for the measured can layout. A color check cannot establish physical clearance.
 3. **Hardware startup is operator-only.** NVIDIA’s real interface can [release the existing control mode](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/utils/state_processor.py#L18-L34) and [drive fingers during calibration](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/decoupled_wbc/control/envs/g1/g1_hand.py#L59-L84). Require approved physical support, clear space, a trained spotter, an independent tested stop and a recovery plan. Ensure exclusive control and one robot on an isolated wired link. Select **L → 6** and confirm the correct wired adapter, **body** or **dex3**. The first check listens for body data, the second IMU and enabled hands for six seconds. It cannot confirm the robot model or establish readiness. Confirm real startup only when the operator is prepared for immediate movement. Follow site procedures to activate and commission balance, verify actual stopping and check loss of control under support. Never disconnect a moving robot to test it.
 4. **Attach the task terminal.** With the reviewed controller stable, choose **L → 8**. Check the mode, active hands and robot identity. Type `operator verified`, then `check` and the exact displayed phrase. A zero request deliberately expires. The acknowledgment measures controller response only. Do not mix task commands with keyboard driving or a second command source. The controller uses host networking for real trials, ROS 2 local domain 38 and Unitree SDK2 domain 0. Use a single control source throughout the trial.
 5. **Choose the test.** Section B uses one continuous session with repeated observations and three human contact approvals. Straight walking and the older measured test use separate one-shot invitations. The **b** menu offers the controller courses in A2. Review image permissions before starting any session.
 
-### A · Walk in a straight line
+### A · Optional comparison · straight walking with a marker
 
 Tape the green sheet vertically, with the long side upright, near the horizontal center of the head view on a vertical board well beyond the clear, level lane and stopping area. Keep the floor visible. The operator must ensure clearance throughout. There is no obstacle avoidance, depth measurement or automatic steering.
 
@@ -70,6 +72,8 @@ Tape the green sheet vertically, with the long side upright, near the horizontal
 | After completion ask again with **a → 1 → c**. | On a new ADVANCE, choose `walk` for the nominal 50 cm request. |
 
 The local controller receives short forward velocity requests, up to 0.10 m/s. It monitors orientation and command tracking. The marker is required. The software checks its color and location before motion, then requests an abort if it disappears, changes color or drifts too far sideways. It does not infer distance from the paper. Distances describe the requested motion. Measure the actual endpoint and heading with tape. Record via **5**. Starting a walking attempt clears any table calibration.
+
+<a id="controller-courses"></a>
 
 ### A2. Turn, sidestep and circle benchmarks
 
@@ -90,6 +94,8 @@ These four **System 0 controller** benchmarks run fixed, bounded courses with IM
 Each course starts at the current foot midpoint, facing along its own forward axis. Circle checkpoints are 0.75 m forward and 0.75 m left, then 1.50 m left, then 0.75 m back and 0.75 m left, all relative to that start. The scoring radius around each checkpoint is 20 cm. These are virtual scoring locations. There is no need to mark the floor to run. A circle that ends at the starting point can still miss the route. A 360° turn is scored by accumulating signed IMU changes across the ±180° boundary. Log any intervention or slip. If practical, use independent floor observations or approved external video to confirm displacement, especially sideways drift.
 
 **Saved evidence.** Use **b → 3** for both kinds of replay. Physical folders are `runs/routes/<id>/`. Each contains a local `replay.html`, head JPEGs, frame index, trial metadata, telemetry samples, full `trace.json`, `score.json` and operator review when supplied. Simulation folders under `runs/route-sim/<timestamp>/<course>/` include an independent simulated path and no camera recording. Keep a physical replay with its frames. If interrupted, after all processes have stopped, rebuild with `python3 -B gait_report.py runs/routes/ID`. A completed command stream alone is insufficient evidence of success. Position is estimated from leg motion under a planted-foot assumption. Foot slip, uneven flooring and IMU drift can make the estimate wrong. The 50 cm walk and placement scorecards in **9** are separate.
+
+<a id="live-rgb"></a>
 
 ### B. Primary test · live head RGB pick-and-place
 

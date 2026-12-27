@@ -6,17 +6,26 @@ You are the engineering agent helping the operator at a rare lab session. First 
 
 **Operator boundary** — You can inspect code, run offline diagnostics, explain problems, prepare changes on a disconnected copy and analyze logs. A trained person at the G1 owns the physical support, clear area, independent stop, robot mode, activation, hand calibration, control authority and recovery. Never enter operator confirmation phrases for them. Never start real control as a diagnostic, drive through raw motor topics, or retry an uncertain movement. Starting the real controller alone can release an existing mode and move the fingers. Closing a terminal, losing a network link or requesting a software stop does not guarantee a physical stop.
 
+## First decision for the Linux agent
+
+The engineering agent prepares the laptop. The separate Codex participant launched by **m** makes the visual decisions. Preserve that separation. Start with the [working folder](#choose-one-working-folder) and [passive checks](#first-ten-minutes) below. Give the operator one line per benchmark with the checks passed, blockers, next disconnected step and any hardware uncertainty.
+
+| Benchmark | Read in the kit | Disconnected from the robot | Operator only after commissioning |
+|---|---|---|---|
+| Live Codex over MCP | `LIVE_CODEX.md` · [section B](#live-rgb) | **m → 1** locally. **L → 1**, **L → 2**, **m → 6 → c** for a live participant in simulation with image permission. | `check → park` with the table clear, secure and arrange the scene, then `live` and **m → 5 → c**. Requires both Dex3 hands. |
+| SONIC-Gear only | `SONIC_GEAR.md` · [section A2](#controller-courses) | **L → 1**, **b → 1**, **b → 3**. No Codex login. | Unloaded, low elbows. `check`, **b → 2**, then `routes`. Finish locomotion before installing the table. |
+
+**Design constraints.** Each live session starts in open-handed tabletop neutral. Use only head RGB for scene evidence, one fresh image per movement. No table measurements, camera calibration, page scale fitting, positioning guide, detector coordinates, prescribed side, past plan, wrist images or depth. Keep simulated ground truth for scoring only. The robot still uses its own joint and inertial feedback, a known hand shape and a local controller. Preserve hardware setup and operator checks. The controller-only courses use head RGB for recording and freshness checks, with no visual steering.
+
 ## What we want to learn
 
 | Question | Evidence to collect |
 |---|---|
 | How well does System 0 perform whole-body control? | Quiet stance and balance during planner delays, sensor gaps, commanded versus applied speed, measured travel, lateral drift, yaw, tilt, actual stopping, intervention and repeatability. |
-| Can live Codex use the head RGB camera to choose an appropriate action? | First-answer accuracy, abstentions, false positives on the absent object, decision latency, expiry and whether action requests match the current scene. |
-| Can the Codex MCP/harness approach make the robot complete a task such as picking up and placing a bottle? | Separate visual decision, authorized command, observed lift, retention, release and final state. State exactly which interface ran and what a human supplied. |
+| Can one live Codex session use head RGB to pick and place an empty red Coca-Cola can on green A4? | Match each image to its cue, request, operator response and outcome. Verify actual lift, retention, release, final stability and assistance independently. |
+| If motion is unavailable, how well does Codex recognize the scene? | First-answer accuracy, abstentions, false positives on absence, decision latency and camera continuity. Report separately. |
 
-**Object choice.** Bottle pick-and-place is the original research target. The current physical benchmark uses an empty, dry, undented red Coca-Cola can and one matte green A4 sheet, as requested for Monday. In the live test the can may start on either side of the page. Do not tell the agent where either object is. The historical simulations used different hands, fixtures and objects. Never apply their joint values to hardware. If a bottle is the only object available, label it as a separate experiment. Before any bottle trial, adapt the prompts and image checks in `vision.py`, `task_vision.py`, `targets.py` and `benchmarks.py`, add positive, absent and ambiguous test images, review the new size, mass and grasp with the operator, and prepare a new grasp and run empty verification. A bottle does not qualify as a successful can trial.
-
-**Priority for Monday.** One live Codex process plans one move at a time from the head camera. Use **L → 1**, **L → 2**, **m → 1** and **m → 6 → c** to try the interactive simulation first. After hardware commissioning, use **1**, **t**, operator `check → park → live` and **m → 5 → c**. Read section B before any hardware use. Bring only one green sheet and the empty can for the table. Do not measure the scene or run `plan`, `dry`, `mcp` or **a → 6** for this test. For turning, sideways walking and circles use **b**, as described in section A2.
+**Bring** one empty, dry, undented red Coca-Cola can and one matte green A4 sheet. Place both in view and within easy left-hand reach. Vary the layout between episodes without telling the participant where either object is. Historical bottle experiments used different hands or fixtures. Keep their joint values off the real G1. Skip the marker walk, the measured comparison and `plan`, `dry`, `mcp` and **a → 6** for the live task.
 
 ## Choose one working folder
 
@@ -32,7 +41,7 @@ sh monday.sh --check
 
 If the Git checkout is already present, check the branch and local changes before doing anything. If the checkout has local work or runs, use a separate fresh checkout if needed. Avoid resetting or cleaning it. The root launcher delegates to `monday/monday.sh`.
 
-**From USB**, run `sh monday.sh` beside `START-HERE.txt` on the transfer drive. It checks the ZIP and prints the private local `~/G1-lab-…/G1-Monday` folder. That local folder contains `laptop.py`, `TASKS.md` and the other active files. Reopen the local copy for later work. Starting from the drive again creates a different working copy. The adjacent `G1-Image` link points to the USB cache. Leave it connected for setup.
+**From USB**, run `sh monday.sh` beside `START-HERE.txt` on the transfer drive. It checks the ZIP and prints the private local `~/G1-lab-…/G1-Monday` folder. That local folder includes `AGENTS.md`, this handoff, both benchmark guides, `laptop.py` and `TASKS.md`. Reopen the local copy for later work. Starting from the drive again creates a different working copy. The adjacent `G1-Image` link points to the USB cache. Leave it connected for setup.
 
 **Git with the USB cache** is also supported. In the checkout root, if `G1-Image` is absent, replace the example path with the actual mounted directory. The name must be exact. Leave any existing cache untouched.
 
@@ -60,6 +69,8 @@ python3 -B g1.py doctor
 python3 -B -m unittest -q
 ```
 
+Read the warnings from `--check` even when it exits successfully. It verifies the bundled runtime checksum and looks for both benchmark entry points. It can succeed on a computer without a suitable GPU. A corrupt ZIP or missing benchmark files require a clean copy. The 10.3 GB image is verified separately on import.
+
 The tests use synthetic inputs and mocks. Report skips explicitly. The menu runs with Python 3.9+. For the portable controller use local x86-64 Linux. NVIDIA recommends Ubuntu 22.04, an NVIDIA GPU with driver, Docker Engine and NVIDIA Container Toolkit. Docker must work for the normal account with a local Unix socket and GPU access. Budget about 50 GB on the Docker disk including import overhead. Useful individual checks when installed are `nvidia-smi -L`, `docker info`, `ip -br -4 addr` and `df -h`. These commands cannot establish safe control.
 
 ## Prepare and rehearse
@@ -73,8 +84,8 @@ From the active kit folder run `sh monday.sh`. Use **L** from the main menu each
 | **L → 3** | If needed, add local OpenCV and NumPy. USB wheels cover Linux x86-64 CPython 3.10, 3.11 and 3.12. The online fallback uses a local virtual environment. Host diagnostics can say ROS or SDK2 is missing while the prepared container has them. |
 | **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **b → 1** after **L → 1** | Simulate turns, sideways travel and a circle. **b → 3** opens the reports. See A2 for the real workflow. |
-| **L → 9** after **L → 1** | Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
-| **m → 4 → c** after **L → 1** and **L → 2** | With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
+| **L → 9** after **L → 1** | **Measured comparison only.** Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
+| **m → 4 → c** after **L → 1** and **L → 2** | **Measured comparison only.** With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
 | **m → 1** | Verify a real MCP SDK client, stdio server, JPEG round trip and rejection of a replay action. No model or robot call. The USB cache supplies Python 3.11 and dependencies. A Git-only copy offers a pinned download of about 50 MB. |
 | **m → 2 → c** after opening a feed | Start the actual Codex CLI participant with observation tools only. Verify the MCP audit has a task, an observation and the matching head JPEG. First try **2** for replay, then **1** for the real stream. Authorize one photo per trial. |
 | **2**, then **4** | Replay six simulated views. For one current frame choose local color first. Codex requires specific permission to send one image. This replay cannot authorize motion. |
@@ -122,9 +133,9 @@ Read `TASKS.md` in the active kit and review the staged changes before any physi
 1. **Keep three roles distinct.** The main menu owns the camera and Codex session. The controller panel runs WBC. The task panel sends bounded requests to that controller. Keep all three in the same working copy. Avoid a second goal publisher, keyboard driving or another controller during a trial.
 2. **Controller panel, L → 6.** The lab operator selects the confirmed wired adapter and either `body` for hands-disabled walking or `dex3` for both hands. A six-second subscriber check reads body state, the second IMU and enabled hands. Packet counts cannot identify the robot or validate safe commissioning. Stop before the separate startup confirmation unless the operator is prepared for immediate movement. NVIDIA's real startup can release an existing control mode and calibrate fingers. Let the operator commission balance under support.
 3. **Task panel, L → 8.** With a fresh eligible camera and stable controller, verify printed mode, hands and identity. The operator follows the prompts and runs `check` first. A zero-navigation command deliberately expires. Verify the response and idle stance. This proves only that the receiving software acknowledged expiration at zero. It does not measure physical stopping.
-4. **Choose the test.** Use section B for the live agent. The one-photo approvals in walking and the independent measured comparison do not apply to the live session. A camera reset, controller restart or change of robot state requires fresh checks.
+4. **Choose the test.** Jump to [A2](#controller-courses) for the controller courses or [B](#live-rgb) for the live agent. The one-photo approvals in walking and the independent measured comparison do not apply to the live session. A camera reset, controller restart or change of robot state requires fresh checks.
 
-### A. Measure straight walking
+### A. Optional comparison · straight walking with a marker
 
 Tape the A4 sheet upright in portrait orientation on a board centered beyond the clear lane and the stopping area. Keep the floor visible. Show exactly one target. A solid blue square is a supported alternative. No blue marker is needed when using green. The visual check monitors loss, color change and lateral drift. It cannot measure distance, steer or see every obstacle.
 
@@ -132,6 +143,8 @@ Tape the A4 sheet upright in portrait orientation on a board centered beyond the
 - Only after that verification, request another fresh ADVANCE for `walk`, a nominal 50 cm. Both are straight velocity profiles capped at 0.10 m/s. The distances are integrals of requested speed. They do not represent measured travel.
 - Use the midpoint of matching foot marks at start and finish. Record forward and left displacement in cm and heading change in degrees, left positive. Record the short result on paper and use **5** for the 50 cm scorecard. The proposed 50 cm target is endpoint error `hypot(forward_cm - 50, left_cm) <= 10`, absolute heading error at most 10° and no intervention. These are scoring criteria. They confer no safety clearance.
 - Any walking attempt invalidates the table profile. Only set up the table after completing walking.
+
+<a id="controller-courses"></a>
 
 ### A2. Turn, sidestep and circle benchmarks
 
@@ -156,6 +169,8 @@ Each course starts at the current foot midpoint, facing along its own forward ax
 **Locomotion implementation.** `gait.py` is shared by the operator client and the staged controller. The receiver generates navigation only for named profiles. It rejects arm targets, externally supplied speeds, missing or reordered lateral legs, premature finishes and cancelled braking. The 50 Hz task heartbeat and existing stop logic remain in force. Translation is capped at 0.15 m/s. The pivot schedule is 0.20 rad/s, with bounded IMU feedback up to 0.10 rad/s and a total limit of 0.30 rad/s. Arc timing is 0.125 / 0.75 rad/s with the same forward speed ceiling. A first 0.20 rad/s simulation turned too tightly and hit only one checkpoint. The slower schedule hit all three in a subsequent run. The adjustment has only been evaluated in simulation.
 
 `gait_run.py` uses forward kinematics with zero base translation, subtracting the horizontal motion of the lower ankle, then restoring the feet’s midpoint relative to the starting yaw. The controller brakes nominally 6.6 cm before each sideways target and requires a settled endpoint within 14 cm before continuing. Each leg has an independent deadline and command checks. Monitor tracking on the real floor. `gait_sim.py` runs the disconnected comparison. `gait_monitor.py` manages the recording and browser stop. `gait_report.py` and `gait.html` save the measured metrics and paths. `requested` is the local reference before the receiver applies angular acceleration limits. `applied` is the WBC command, never ground speed. Trace x and y are metres, yaw and tilt are degrees. Simulation-only actual_x and actual_y are reserved for evaluation.
+
+<a id="live-rgb"></a>
 
 ### B. Primary test · live head RGB pick-and-place
 
@@ -238,6 +253,10 @@ Paths in this section are relative to the working kit unless explicitly marked a
 
 **Do not mix control paths.** Main menu **7** uses the host SDK for a passive probe. If the lab already runs the matching controller with both hands and a compatible host environment, menu **8** can attach to record a passive 16-second `stand` in the standard station. See `CONTROLLER.md`. This standard station's optional LEFT/RIGHT gestures use `choice.json`, a different 20-second protocol. Real walking is disabled there. The portable guarded tasks use **L → 8**. Classifier decisions use `task.json`. The MCP path has a separate live connection. If no matching controller is active, do camera tests or score a separately operated lab trial. Never start two controllers.
 
+### SONIC-Gear implementation · b
+
+`gait.py` defines seven courses, prerequisites and bounded velocity profiles. The receiver in `task_guard.py` generates the velocity for an approved leg. `gait_run.py` checks command tracking, unwraps IMU heading and estimates foot displacement from joint readings. It requests braking for lateral travel. `gait_monitor.py` records the head feed and maintains a local heartbeat. `gait_report.py` and `gait.html` generate metrics and replay. `gait_sim.py` runs the isolated physics suite and adds simulated foot positions to the reports. Use `python3 -B -m unittest test_gait` in the active kit for the offline checks.
+
 ### Live RGB implementation · m → 5 and m → 6
 
 1. The host `live_launcher.py` opens a private loopback browser page before launching the participant. `mcp_agent.py` starts a single ephemeral `codex exec` with the live prompt, separate temporary working directory and registered `unitree-g1-lab` MCP server. Model calls use the logged-in CLI. No joint, table or object coordinates, depth, mask, guide, previous episode or measured profile are provided. Pixels go to the service only as observation results. The wider camera recording stays local.
@@ -279,6 +298,8 @@ For an isolated source checkout with the project dependencies installed, run `uv
 
 Use main menu **9** for `runs/benchmarks/scores.csv` and inspect the per-attempt `result.json`. Use **6 → 6** to link a live RGB episode, or **6 → 5** for the measured comparison only. Record the method and link the corresponding trial manually for other paths. Keep all synthetic, saved, live, manual and assisted results separate.
 
+- **Live Codex** — preserve `runs/episodes/<id>/` including the camera frames, paired MCP observations, events, operator decisions and `replay.html`. Label each episode real or simulated. Keep the physical scorecard and episode ID together.
+- **SONIC-Gear only** — preserve `runs/routes/<id>/` with the operator review and trace. Use **b → 3** for course results. Keep `runs/route-sim/<timestamp>/<course>/` separate from the hardware evidence.
 - `runs/photos/<session>/` holds selected pictures, answers and task intent decisions. `runs/bridge/` is transient. Only use photos with lab permission.
 - `runs/probe-*.json` or `runs/listen-*.json` contain read-only telemetry counts. Standard station recordings use `runs/trials/`. Use `python3 -B field.py ledger runs/trials` for those recordings.
 - `runs/tasks/<UTC>-<mode>-<kind>/` contains `trial.json`, `trace.json`, saved views where applicable for motion trials. Planning folders contain `decision.json`, `head.jpg` and, on success, `profile.json` with simulated records. Match `plan_id` to the planning request ID and keep it distinct from the loaded request ID. Review requested versus applied speed, timing gaps, peak tilt, yaw change, measured left joints, effort, grip and abort reason. The applied speed is a controller command. Use tape or independent observations for ground travel. A missing trace after interruption is an unknown outcome.

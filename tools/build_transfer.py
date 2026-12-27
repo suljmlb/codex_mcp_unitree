@@ -17,7 +17,7 @@ import cache_image  # noqa: E402
 import linux_tools  # noqa: E402
 import mcp_runtime  # noqa: E402
 import offline_image  # noqa: E402
-from laptop import ARCHIVE, SHA  # noqa: E402
+from laptop import ARCHIVE, check_kit  # noqa: E402
 from vision import check  # noqa: E402
 
 
@@ -61,7 +61,7 @@ def build(dest, download=False):
         all(x.name in ("G1-Image", ".DS_Store") for x in dest.iterdir()),
         "Use an empty destination or one containing only G1-Image.",
     )
-    check(offline_image.digest(ARCHIVE) == SHA, "Check G1-runtime.zip in your Git checkout")
+    check_kit(KIT)
     cache = dest / "G1-Image"
     if download:
         cache_image.Registry().run(cache)
@@ -98,6 +98,9 @@ def build(dest, download=False):
         tmp = Path(scratch)
         arc = tmp / "G1-Monday.zip"
         with zipfile.ZipFile(arc, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            # The engineering agent starts in the extracted working directory.
+            for name in ("AGENTS.md", "HANDOFF.md"):
+                z.write(PROJECT / name, "G1-Monday/" + name)
             z.write(PROJECT / "scripts/system0.py", "G1-Monday/system0.py")
             for path in inputs:
                 check(not path.is_symlink(), f"Refusing to package symlink {path}")

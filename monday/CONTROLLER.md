@@ -2,7 +2,7 @@
 
 **Scope for Monday** — use the [head camera](README.md) first. The extra steps below are for the operator responsible for the robot. Camera access by itself gives no control over the motors.
 
-For walking and pick-and-place use the [separate experimental controller guide](TASKS.md) and menu **a**. The standard station below has no such hardware actions.
+For the primary benchmarks use the [operator guide](TASKS.md) with **b** for [SONIC-Gear courses](SONIC_GEAR.md) or **m** for [live Codex](LIVE_CODEX.md). This page covers the separate standard station under **8**. The guarded task panel uses **L → 8**.
 
 ## Existing lab installation only
 

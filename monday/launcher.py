@@ -306,15 +306,16 @@ def display(feed):
     else:
         name = "none · start with 1 for a live feed or 2 for practice"
     print("\nG1   /   Camera", name)
+    if os.getenv("G1_LAPTOP_MENU"):
+        print("  L  Laptop setup · 1 prepare controller / 2 Codex login / 3 camera packages")
+    print("  b  SONIC-Gear only · turns, sideways and circle · 1 simulate / 2 record / 3 replay")
+    print("  m  Live Codex via MCP · 1 check / 6 simulate / 5 supervised real RGB session")
+    print()
     print("  1  Connect or change camera          2  Replay simulated can views")
     print("  3  Five can positions             4  Ask about one photo or file")
     print("  5  Score a lab walk of 50 cm         6  Score a lab pick and place")
     print("  7  Read robot data                  8  NVIDIA controller · lab operator")
-    if os.getenv("G1_LAPTOP_MENU"):
-        print("  L  Laptop setup, Codex login and controller panels")
-    print("  a  Codex walking and transfer · experimental")
-    print("  b  Turn 180° / 360°, sideways shuttle and circle · simulate, record, replay")
-    print("  m  Live Codex via MCP · 5 real RGB session / 6 simulated RGB session")
+    print("  a  Separate comparisons · marker walk and single-photo transfer")
     print("  9  Show scorecards                  0  Check this computer")
     if feed:
         print("  Enter  Save frame     t  Test feed     x  Close camera")

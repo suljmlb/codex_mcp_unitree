@@ -127,6 +127,41 @@ def checksum(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_kit(root):
+    """Check the portable files without staging, downloading or opening any panels."""
+    # USB places the repository dependencies inside the extracted kit.
+    source = root / "src" if (root / "src/unitree_g1_mcp").is_dir() else root.parent / "src"
+    system0 = root / "system0.py"
+    if not system0.is_file():
+        system0 = root.parent / "scripts/system0.py"
+    files = """
+        G1-runtime.zip TASKS.md g1.py launcher.py preview.html tasks.py task_guard.py
+        gear_ros.py stage_guard.py can_arm.py can_sim.py can_benchmark.py can-example.jpg
+        SONIC_GEAR.md gait.py gait_run.py gait_sim.py gait_monitor.py gait_report.py gait.html
+        LIVE_CODEX.md mcp-linux.json mcp_stdio.py mcp_agent.py mcp_runtime.py mcp_link.py
+        frames/02-left.jpg live_channel.py live_launcher.py live_motion.py live_control.py
+        live_sim.py episode_log.py episode.html
+    """
+    required_files = [root / name for name in files.split()]
+    required_files.append(system0)
+    package = source / "unitree_g1_mcp"
+    required_files.extend(package / name for name in ("live_rgb.py", "server.py", "physical.py"))
+    missing = [p.name for p in required_files if not p.is_file()]
+    check(
+        not missing,
+        "Incomplete kit. Restore the full checkout or ZIP. Missing " + ", ".join(missing),
+    )
+    check(
+        checksum(root / "G1-runtime.zip") == SHA,
+        "Wrong or damaged G1-runtime.zip. Extract a clean kit.",
+    )
+    print("  Verified G1-runtime.zip checksum and found both benchmark entry points.")
+    print("  b  SONIC-Gear only • SONIC_GEAR.md      m  Live Codex • LIVE_CODEX.md")
+    print(
+        "  Read TASKS.md before hardware use. This file check does not validate the laptop or robot."
+    )
+
+
 def checked_tree():
     check(checksum(ARCHIVE) == SHA, "Wrong or damaged G1-runtime.zip. Extract a clean kit.")
     WORK.mkdir(parents=True, exist_ok=True)
@@ -542,6 +577,7 @@ def main():
         activate(str(local))
     status()
     if flags.check:
+        check_kit(ROOT)
         return
     import g1
 

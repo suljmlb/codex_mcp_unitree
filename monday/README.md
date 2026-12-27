@@ -1,6 +1,8 @@
 # G1 on Monday, 28 December
 
-**Open a terminal in the transfer folder beside START-HERE.txt. If you have only the small ZIP, extract it and use the G1-Monday folder. Run one command.**
+**Choose [live Codex over MCP](LIVE_CODEX.md) or [SONIC-Gear only](SONIC_GEAR.md).** Read [TASKS.md](TASKS.md) with the operator before hardware. The Linux engineering agent should read `HANDOFF.md` in the repository root or inside the extracted USB kit.
+
+From Git use the checkout root or this directory. From USB open the transfer folder beside `START-HERE.txt` once. If you have only the small ZIP, extract it and use the `G1-Monday` folder. Run
 
 ```sh
 sh monday.sh
@@ -8,9 +10,9 @@ sh monday.sh
 
 Keep the drive connected for local setup. The USB shortcut creates a private working copy and prints its location. The command checks the unfamiliar Linux computer first. Use **L → 1** for controller setup, **L → 2** for Codex sign-in and **L → 3** for optional camera packages. In the extracted kit, `sh start.sh` opens the original camera menu alone.
 
-For the tabletop episode bring one empty red can and [one green A4 sheet](G1-Green-A4.pdf). No positioning guide or distance measurements. Read [the operator guide, section B](TASKS.md) first. Walking is separate.
+For the tabletop episode bring one empty red can and [one green A4 sheet](G1-Green-A4.pdf). No positioning guide or distance measurements. Read [the operator guide, section B](TASKS.md#live-rgb) first. Walking is separate.
 
-**Turning and walking courses** are under **b**. After **L → 1**, use **b → 1** to simulate both turns, a sideways shuttle, a walking circle and their shorter checks. **b → 3** opens replays. For supervised physical testing use **b → 2** with the operator’s `routes` panel after `check`. See [section A2](TASKS.md). No Codex login or marker is needed for these courses.
+**Turning and walking courses** are under **b**. After **L → 1**, use **b → 1** to simulate both turns, a sideways shuttle, a walking circle and their shorter checks. **b → 3** opens replays. For supervised physical testing use **b → 2** with the operator’s `routes` panel after `check`. See [section A2](TASKS.md#controller-courses). No Codex login or marker is needed for these courses.
 
 **Live Codex through MCP** is under **m**. Try **m → 1** locally. After **L → 1** and **L → 2**, choose **m → 6 → c** for the agent in simulation. **m → 2 → c** sends one approved photo for observation only. On a commissioned, supported robot with both Dex3 hands the operator selects `check → park → live`. Answer with **m → 5 → c**. Codex directs one movement per head image. The browser shows the camera, exact MCP images, decisions and receipts. **Stop episode** requests an abort. Keep the independent stop ready. Open the saved `runs/episodes/<id>/replay.html` for playback. **m → 3**, **m → 4** and **L → 9** are separate measured comparisons.
 
@@ -33,7 +35,7 @@ Choose the number that matches the lab. The menu stays open between tests. No pa
 
 **Main menu 5 and 6 only record results.** Use **6 → 6** to score live RGB by episode ID. Use **6 → 5** for the older measured comparison. Keep trials under **a** separate from the live agent benchmark.
 
-### Before leaving for the lab
+### Optional camera-only setup
 
 Use a writable folder and Python 3.9 or newer. Choose **0** to check the laptop, **2** to rehearse and **q** to quit. The menu and recorded demo use standard Python. If you want the optional local color check or USB input and the laptop lacks OpenCV, run this once **while online** with Python's venv support available.
 
@@ -46,15 +48,15 @@ This puts NumPy and headless OpenCV in a separate laptop environment under `.vis
 
 For a Codex rehearsal, sign in to the Codex CLI, choose **2**, then **4**, use the current frame and choose Codex. Type **c** only when sharing the image is permitted. For a completely local rehearsal choose the color test instead. Only a single live Codex request from a supported source can create an expiring gesture suggestion. Five-photo tests, the local color check, saved pictures and replay never issue movement suggestions to the controller.
 
-### During testing
+### Camera tests and scorecards
 
 * **Enter** saves a picture locally. **t** measures fresh frames and gaps over three seconds. **x** closes the camera. You can switch tests without reconnecting the camera. **q** goes back at a prompt or exits at the main menu. The separate controller has its own confirmation and interruption instructions.
 * **3** guides the person moving the can through right, left, absent, left and right, viewed in the image. The expected answer stays local. A wrong answer, uncertainty or failed request counts as a miss. If you saved photos only, choose **3** later and select the saved set. Each new scoring pass keeps its own record. The offline test uses red and green color thresholds. Lighting and other colored objects can fool it.
 * **5** reports distance from the goal and heading error. The suggested target is within 10 cm of the endpoint, within 10° of the starting heading and no assistance. **6** requires a lift, an upright release on the green paper, three seconds of stability with the hand clear, no drop and no assistance. These are suggested scoring rules, never safety thresholds.
 * **9** shows recent scorecards and updates `runs/benchmarks/scores.csv`. Each attempt has a JSON record, including interrupted attempts. Selected pictures are saved locally. Robot data checks and controller logs live separately under `runs`.
-* A missing package or failed connection returns you to the menu. A camera disconnect requires fixing the link. No automatic reconnect or movement retry occurs. Use `sh start.sh menu --terminal-only` if the computer has no browser. The browser is a local viewer only.
+* A missing package or failed connection returns you to the menu. A camera disconnect requires fixing the link. No automatic reconnect or movement retry occurs. Use `sh start.sh menu --terminal-only` if the computer has no browser. The ordinary preview is view-only. The separate course and episode pages can request a software abort.
 
-The first choice matches the setup you have on Monday. You can use all the menu options above without typing any of the camera commands below.
+The following commands are alternatives to the menu for camera-only work. Keep the menu open for the two main benchmarks.
 
 ## Camera connection details
 

@@ -1,4 +1,6 @@
-# Head RGB to a simulated G1 grasp
+# Measured comparison · head RGB to a simulated G1 grasp
+
+This example uses the older measured planner. For the main experiment, see [live Codex over MCP](../../monday/LIVE_CODEX.md). That session chooses each movement from a new head image without measuring the scene.
 
 [Watch the run at 3× speed](transfer.mp4) · [View the original observation](head.jpg) · [Inspect the plan and data](report.json) · [Compare example trials](cases.json)
 

@@ -16,8 +16,9 @@ Open a terminal in this folder beside START-HERE.txt. Run
 
 This creates a private working copy and prints its location. Leave
 the drive connected for setup. The menu starts without robot motion.
-Give HANDOFF.md to the Linux Codex agent. Read G1-Monday/TASKS.md
-with the operator before attempting hardware.
+Open the printed folder in Codex. It includes AGENTS.md, HANDOFF.md,
+LIVE_CODEX.md and SONIC_GEAR.md. Run sh monday.sh --check there for
+the passive file check. Read TASKS.md with the operator before hardware.
 
   L then 1    Check laptop, import NVIDIA and test dependencies
   b then 1    Simulate turns, sideways and circle after L then 1
