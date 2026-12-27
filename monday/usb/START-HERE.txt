@@ -1,58 +1,62 @@
 MONDAY • UNITREE G1
 
-Before leaving, print G1-Monday/G1-Green-A4.pdf on A4 paper in color
-at 100%. Also print G1-Monday/G1-Can-Guide.pdf at actual size.
-Bring an empty red Coca-Cola can, tape and a tape measure.
-Copy this whole folder to a USB drive with at least 11 GB free.
-Print G1-Monday-Checklist.pdf if you want a paper scorecard.
+Copy this entire folder to a USB drive with at least 11 GB free.
+Bring an empty, undented red Coca-Cola can and one green A4 sheet.
+You can use G1-Monday/G1-Green-A4.pdf. No positioning guide, tape
+measure or extra marker is needed for live pick-and-place. Bring a
+tape measure and tape only if you also want to score walking.
+G1-Monday-Checklist.pdf is an optional paper scorecard.
 
-For the controller, plan for about 50 GB free on the laptop's Docker
-disk. Ask the lab for x86-64 Linux, Python 3.9+, Docker with NVIDIA
-GPU access, a wired link to the G1 and access to its head color feed.
-The camera tests can run without the controller.
-
-At the lab, use a trusted Linux account. Open a terminal in this
-folder, beside START-HERE.txt. Run one command.
+Use a trusted x86-64 Linux account. For the controller, plan on a
+local NVIDIA GPU, Docker Engine with GPU access, about 50 GB free,
+a wired link and a head color feed. Codex needs internet and login.
+Open a terminal in this folder beside START-HERE.txt. Run
 
     sh monday.sh
 
-The launcher opens without moving the robot. It creates a private
-working copy in your home folder and prints its location. Leave the
-USB drive connected during setup. There is no need to unzip first.
+This creates a private working copy and prints its location. Leave
+the drive connected for setup. The menu starts without robot motion.
+Give HANDOFF.md to the Linux Codex agent. Read G1-Monday/TASKS.md
+with the operator before attempting hardware.
 
-  L then 1    Check the laptop, load NVIDIA and test the controller
-  L then 2    Sign in to Codex with internet access
-  L then 3    Set up camera packages if missing
-  L then 9    Test the generated grasp in isolated physics after L then 1
-  m then 4    Live Codex and isolated physics on one simulated photo
-  m then 1    Check MCP locally with a simulated photo
-  a then 3    Rehearse both trials without the robot
-  1           Connect the head color camera with the lab's help
-  t           Test the live picture
-  m then 2    Ask live Codex through MCP about one image, no movement
-  a then 5    Check the green page taped upright on a board for walking
-  a then 6    Check the can left of the same page taped flat on a table
-  3           Test five object placements without any motion
+  L then 1    Check laptop, import NVIDIA and test dependencies
+  L then 2    Sign in to Codex
+  L then 3    Add camera packages if missing
+  m then 1    Test MCP locally
+  m then 6    Try one live Codex session in simulation (requires EGL)
+  1 then t    Connect the head color feed and check continuity
+  m then 2    One Codex observation, no motion tools
+  3           Score five object positions without motion
 
-For live Codex picking up the can, read HANDOFF.md and G1-Monday/TASKS.md.
-Use a commissioned G1 with both Dex3 hands and a trained operator.
-Follow TASKS.md. Run check, then park with the table out of the way.
-Set up and measure the station. For plan, use m then 3 then c for
-one photo. After a verified empty dry run and precise can replacement,
-select mcp and use m then 3 then c again for up to two photos. Only
-share images with permission. The operator approves motion and release
-separately. Use 6 then 5 to score the result. No pose teaching needed.
+Use c only with lab permission to record and share the images.
 
-Show G1-Monday/TASKS.md to the operator before testing. Real controller
-startup can cause immediate motion. Only the trained lab operator
-should proceed with physical support, a tested independent stop and
-permission. Neither trial has been validated on hardware.
+Real controller startup can cause immediate motion. A trained operator
+must verify support, independent stop, clear space, recovery and a
+commissioned 29-joint G1 with two working Dex3 hands. Follow section B
+of TASKS.md. The operator runs check and park with the table out of
+the way. Start every episode with both hands open in tabletop neutral.
+After the operator secures the workspace, place the upright can and
+green paper where both are visible and within easy left-hand reach.
 
-Keep the controller terminal under operator supervision. The camera
-menu cannot stop the controller. Exit the main menu with q and sign
-out in the browser. Logs and photos stay in the working copy.
+  Operator    Choose live. Review the finger effort limit and prompts.
+  m then 5    One real session. Type c to allow up to 40 head images.
+  Operator    Only after each prompt and verification, g to close,
+              l for first lift, r for supported release, each with Enter.
+  6 then 6    Record the observed outcome by episode ID
+  9           Review scores
 
-To reopen the same session folder, use sh monday.sh inside the local
-working copy. If the USB shortcut cannot run, copy the G1-Monday and
-G1-Image folders side by side to a writable laptop folder. Then run
-sh monday.sh inside the local G1-Monday folder.
+Use the independent stop for danger. Enter alone in the active task
+panel or Stop episode in the browser requests a software abort.
+Closing a tab does nothing. The robot may still hold the object.
+Follow site recovery procedures. No automatic return or release.
+
+Open runs/episodes/<id>/replay.html inside the local working copy.
+Keep the whole episode directory together. Store images privately.
+The older m then 3 measurement workflow is a separate comparison.
+No motion path has been verified on a physical G1 here.
+
+Use q to quit the menu and sign out in the browser. To reopen this
+same session, run sh monday.sh in the printed local working folder.
+If the USB shortcut cannot run, copy G1-Monday and G1-Image next
+to each other on a writable local disk and run sh monday.sh inside
+G1-Monday.

@@ -313,7 +313,7 @@ def display(feed):
     if os.getenv("G1_LAPTOP_MENU"):
         print("  L  Laptop setup, Codex login and controller panels")
     print("  a  Codex walking and transfer · experimental")
-    print("  m  Live Codex via MCP · inspect, simulate or request a supervised transfer")
+    print("  m  Live Codex via MCP · 5 real RGB session / 6 simulated RGB session")
     print("  9  Show scorecards                  0  Check this computer")
     if feed:
         print("  Enter  Save frame     t  Test feed     x  Close camera")

@@ -141,7 +141,7 @@ def stream(
     """Only send current short-horizon targets. No model or network inference in this loop."""
     walking = kind in ("walk", "short")
     parking = kind in ("park", "unpark")
-    moving_arm = parking or kind in ("dry", "pick")
+    moving_arm = parking or kind in ("dry", "pick", "live")
     check(walking or moving_arm or kind == "check", "Unknown task")
     check(moving_arm == (path is not None), "Unexpected transfer profile")
     if kind == "pick":
@@ -213,7 +213,9 @@ def stream(
                     waiting = now
                     check(held <= 5.0, "Release not confirmed. Maintain support and recover.")
                     phase = "support"
-                if not parking:
+                if kind == "live":
+                    path.monitor(driver, state, hold)
+                elif not parking:
                     observe_grip(driver, path, state, phase, hold, kind, empty)
                     if phase == "lower" and kind == "dry" and len(lower) < 10:
                         lower.append(vector(driver, state["q"], HAND))
@@ -410,7 +412,7 @@ class Session:
         keys = ["check"]
         if self.proof:
             if self.parked:
-                keys = ["unpark", "plan"]
+                keys = ["unpark", "live", "plan"]
             else:
                 keys += ["short"]
                 if self.d.with_hands:
@@ -431,7 +433,7 @@ class Session:
     def attempt(self, kind, *, peer=None):
         if not peer:
             check(
-                kind in self.options() and kind not in ("teach", "plan", "mcp"),
+                kind in self.options() and kind not in ("teach", "plan", "mcp", "live"),
                 "Prerequisite missing",
             )
         if peer:
@@ -640,7 +642,13 @@ def main():
                     print("Unavailable. No commands sent.")
                     continue
                 try:
-                    if key == "teach":
+                    if key == "live":
+                        from live_control import physical_episode
+
+                        physical_episode(session)
+                        if session.aborted:
+                            return
+                    elif key == "teach":
                         session.calibrate()
                     elif key in ("mcp", "plan"):
                         from mcp_link import receive

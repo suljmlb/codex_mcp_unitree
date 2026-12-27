@@ -8,9 +8,9 @@ sh monday.sh
 
 Keep the drive connected for local setup. The USB shortcut creates a private working copy and prints its location. The command checks the unfamiliar Linux computer first. Use **L → 1** for controller setup, **L → 2** for Codex sign-in and **L → 3** for optional camera packages. In the extracted kit, `sh start.sh` opens the original camera menu alone.
 
-For **Codex walking and left-hand pick-and-place**, read [the two-trial guide](TASKS.md) before the lab. Choose **a → 3** for a disconnected rehearsal and **a → 5** or **a → 6** for local scene checks. Physical trials require an operator and the reviewed controller that the launcher prepares. [Print the green A4 sheet](G1-Green-A4.pdf).
+For the tabletop episode bring one empty red can and [one green A4 sheet](G1-Green-A4.pdf). No positioning guide or distance measurements. Read [the operator guide, section B](TASKS.md) first. Walking is separate.
 
-**Live Codex through MCP** is under **m**. Start with **m → 1** for a local server check. After **L → 1** try **L → 9** for offline physics. Sign in via **L → 2** and use **m → 4** for live Codex on a simulated head photo. After opening a camera, **m → 2 → c** sends one approved photo for observation only. Follow [the operator procedure](TASKS.md) for physical use. The primary route generates arm poses using head RGB and simulation. The operator selects `plan`, verifies `dry`, then selects `mcp`. Respond to each of the two invitations with **m → 3 → c** on the camera menu. Keep the trained operator in control of movement and release.
+**Live Codex through MCP** is under **m**. Try **m → 1** locally. After **L → 1** and **L → 2**, choose **m → 6 → c** for the agent in simulation. **m → 2 → c** sends one approved photo for observation only. On a commissioned, supported robot with both Dex3 hands the operator selects `check → park → live`. Answer with **m → 5 → c**. Codex directs one movement per head image. The browser shows the camera, exact MCP images, decisions and receipts. **Stop episode** requests an abort. Keep the independent stop ready. Open the saved `runs/episodes/<id>/replay.html` for playback. **m → 3**, **m → 4** and **L → 9** are separate measured comparisons.
 
 Choose the number that matches the lab. The menu stays open between tests. No package installation, network changes, image uploads, robot connections or movements happen just by opening it.
 
@@ -29,7 +29,7 @@ Choose the number that matches the lab. The menu stays open between tests. No pa
 | Robot state access, even without hands | **7** reads state for six seconds. Choose body only or include both Dex3 hands and the second IMU. |
 | Matching NVIDIA controller already running | **8** is for the lab operator. Choose passive standing, confirmed unloaded gestures or an isolated simulator. See [the controller checklist](CONTROLLER.md). |
 
-**Main menu 5 and 6 only record results.** Select **6 → 5** to score an observed MCP placement and select the matching request ID. Keep trials under **a** separate from the live agent benchmark.
+**Main menu 5 and 6 only record results.** Use **6 → 6** to score live RGB by episode ID. Use **6 → 5** for the older measured comparison. Keep trials under **a** separate from the live agent benchmark.
 
 ### Before leaving for the lab
 

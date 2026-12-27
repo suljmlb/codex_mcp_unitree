@@ -96,10 +96,10 @@ def require_park(driver, state):
 
 
 class Planner:
-    def __init__(self, vendor, driver, state):
+    def __init__(self, vendor, driver, state, *, measured=True):
         self.m = mj.MjModel.from_xml_path(str(vendor / MODEL))
         self.d = stance(self.m, driver.names, state)
-        self.camera = camera_pose(self.d)
+        self.camera = camera_pose(self.d) if measured else None
         self.q = np.array([self.m.joint(n).qposadr[0] for n in ARM])
         self.dof = np.array([self.m.joint(n).dofadr[0] for n in ARM])
         self.limits = np.array(

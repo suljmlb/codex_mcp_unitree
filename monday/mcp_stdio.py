@@ -14,7 +14,7 @@ SOURCE = HERE / "src" if (HERE / "src/unitree_g1_mcp").is_dir() else HERE.parent
 sys.path[:0] = [str(SOURCE), str(HERE)]
 
 
-async def serve(bridge, session_id, source, folder, ticket=None):
+async def serve(bridge, session_id, source, folder, ticket=None, episode=None):
     from mcp.server.stdio import stdio_server
     from mcp_link import Example, Link
 
@@ -23,16 +23,26 @@ async def serve(bridge, session_id, source, folder, ticket=None):
     from unitree_g1_mcp.server import build
 
     audit = Audit(folder)
-    if source == "simulation" and not ticket:
+    if episode:
+        from live_channel import Client
+
+        from unitree_g1_mcp.live_rgb import LiveRGB
+
+        link = Client(bridge, episode, session_id, source, folder.name, ticket)
+        session = LiveRGB(link, audit)
+    elif source == "simulation" and not ticket:
         link = Example((HERE / "can-example.jpg").read_bytes())
     else:
         link = Link(bridge, session_id, source, ticket)
-    session = PhysicalSession(link, audit, link.kind)
+    if not episode:
+        session = PhysicalSession(link, audit, link.kind)
     app = build(session)
     try:
         async with stdio_server() as (read, write):
             await app.run(read, write, app.create_initialization_options())
     finally:
+        if episode:
+            link.close()
         audit.write("disconnect", ended=session.ended, uncertain=session.uncertain)
 
 
@@ -79,6 +89,7 @@ def main():
     parser.add_argument("--source")
     parser.add_argument("--run")
     parser.add_argument("--ticket")
+    parser.add_argument("--episode", choices=("real", "sim"))
     args = parser.parse_args()
     if args.check:
         asyncio.run(asyncio.wait_for(check_stdio(), timeout=30))
@@ -87,14 +98,15 @@ def main():
         tmp, sid = args.fixture
         asyncio.run(serve(Path(tmp), sid, "replay", Path(tmp) / "audit"))
     else:
-        folder = HERE / "runs/mcp" / handle(args.run)
+        folder = HERE / ("runs/episodes" if args.episode else "runs/mcp") / handle(args.run)
         # Limit every invocation to one stdio server and image budget, even
         # if the client tries to restart the server in the same turn.
         (folder / "claimed").touch(exist_ok=False)
         # Keep Unix socket names short even under a long lab home directory.
+        bridge = HERE / "runs/virtual" if args.episode == "sim" else BRIDGE
         if args.source != "simulation":
-            os.chdir(BRIDGE)
-        asyncio.run(serve(BRIDGE, args.session, args.source, folder, args.ticket))
+            os.chdir(bridge)
+        asyncio.run(serve(bridge, args.session, args.source, folder, args.ticket, args.episode))
 
 
 if __name__ == "__main__":

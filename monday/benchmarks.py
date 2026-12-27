@@ -73,6 +73,7 @@ def _write_ledger(root, display):
             dict(
                 id=path.parent.name,
                 mcp_request=result.get("mcp_request", ""),
+                episode_id=result.get("episode_id", ""),
                 **{k: result.get(k, "") for k in ("task", "source", "method", "status", "summary")},
             )
         )
@@ -160,21 +161,59 @@ def mcp_record(root):
     return candidates[index - 1]
 
 
+def episode_record(root):
+    from episode_log import rows
+
+    candidates = []
+    for path in sorted(
+        (root.parent / "episodes").glob("*/episode.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    ):
+        meta = json.loads(path.read_text())
+        if meta["active"] or meta["mode"] != "real":
+            continue
+        done = {
+            e["data"]["request_id"]
+            for e in rows(path.parent / "events.jsonl")
+            if e["event"] == "response" and e["data"].get("action", {}).get("status") == "completed"
+        }
+        actions = {
+            e["tool"]
+            for e in rows(path.parent / "events.jsonl")
+            if e["event"] == "request" and e["request_id"] in done
+        }
+        completed = meta["status"].startswith("Finished") and {"grasp", "release"} <= actions
+        candidates.append((path.parent.name, meta["status"], completed))
+        print(len(candidates), *candidates[-1][:2])
+    check(candidates, "No ended real RGB episodes here. Check the working copy.")
+    idx = int(ask("Select observed episode", [str(i + 1) for i in range(len(candidates))]))
+    return candidates[idx - 1]
+
+
 def operator_card(root, walk):
     print("Score an existing lab trial. This record sends no commands and needs no connection.")
     print("Choose what drove the robot for this attempt.")
     methods = {"1": "Unitree controls", "2": "Lab WBC", "3": "Other or unknown", "4": "Practice"}
     if not walk:
-        methods["5"] = "Codex MCP + WBC"
+        methods["5"] = "Measured transfer"
+        methods["6"] = "Live RGB episode"
     key = ask("   ".join(k + " " + v for k, v in methods.items()), tuple(methods))
     method = methods[key]
     record = mcp_record(root) if key == "5" else None
+    episode = episode_record(root) if key == "6" else None
     with Attempt(
         root,
         "Walk 50 cm" if walk else "Pick and place",
         "practice" if method == "Practice" else "operator report",
         method,
     ) as card:
+        if episode:
+            run, status, complete = episode
+            card.result.update(episode_id=run, command_status=status)
+            if not complete:
+                card.finish("Stopped or unconfirmed transfer · unsuccessful", success=False)
+                return
         if record:
             task, req, status = record
             card.result.update(task_folder=task, mcp_request=req, command_status=status)

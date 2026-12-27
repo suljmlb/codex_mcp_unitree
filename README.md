@@ -2,22 +2,20 @@
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
-[Print the scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Print the green A4 sheet at 100%](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
+[Print the scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
 
 ## What we are testing
 
 1. **Whole-body controller quality.** Measure balance, responsiveness, heading drift, straight-line travel and stopping. Compare requests with the controller's response and independently measured results.
-2. **Live Codex control from head RGB.** Test recognition, the choice to act or hold, and a supervised stationary pick-and-place. The original simulation uses a bottle. Monday's rig uses an empty red Coca-Cola can and a green A4 sheet. A different object requires new vision checks and calibration.
+2. **Live Codex control from head RGB.** Test whether the agent can pick up an upright, empty red Coca-Cola can and place it upright on a green A4 sheet, without advance knowledge of their positions.
 
-**The primary route needs no arm or finger demonstration.** Codex sees one head photo and selects the can and a landing point over MCP. The laptop fits the A4 rectangle, estimates the can position and solves the arm motion for a predefined Dex3 side grasp. It checks each candidate in MuJoCo, including an empty run and six loaded variants, before offering a physical rehearsal. A separate live Codex request can then ask for one verified transfer or hold. A trained operator approves movement and release. A fresh head photo and independent scoring complete the trial.
+**Monday’s primary test is one continuous Codex session.** From an open-handed neutral pose, Codex sees the head camera, chooses one short movement, then sees the resulting image and chooses again. Place the can on either side of the green paper. Neither position is given to Codex or the motion planner. There is no tabletop measurement, page fitting, placement guide, human demonstration or stored route in this mode. Both objects still have to be visible and reachable by the left hand.
 
-The local task program streams targets to NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here). Its Balance and Walk models handle the lower body. The upper-body controller follows the generated targets. Unitree SDK2 carries commands over the wired link. The separate walking experiment and older classifier are under **a**.
+**Who does what?** Codex directs the reach, grip, lift, carry, lowering, release and withdrawal. The local program provides the empty-hand presentation, a side-grasp shape for this can, robot-relative hand movements, joint conversion and safety checks. NVIDIA Decoupled WBC (`gear_wbc`, called SONIC-Gear here) handles balance and tracking. A trained operator supervises and confirms contact at three points. The robot stays in place.
 
-[Watch the simulated transfer](output/g1-can/transfer.mp4) · [View the measured result](output/g1-can/report.json) · [Print the optional can guide](monday/G1-Can-Guide.pdf)
+**Watch and replay.** A local browser opens with the latest camera frame, the exact JPEG returned to Codex, its brief visible cue and command, and controller and operator events. **Stop episode** requests an abort. Keep a separate physical stop available. Each run automatically saves under `runs/episodes/<id>/` in the active kit. Open `replay.html` there to review the timeline, including incomplete trials.
 
-In a held-out simulated scene the can lifted **54 mm**, landed **38 mm inside the green area** and stayed upright with the hand clear for three seconds. The side view is for evaluation only. Real G1 performance is unverified.
-
-[![Simulated G1 lifting the red can using a head RGB plan](output/g1-can/lift.jpg)](output/g1-can/transfer.mp4)
+**Evidence so far.** In one simulation, replaying image-based choices lifted the can 35.7 mm and placed it upright with 12.8 mm of green beyond its base. In a different layout, the can slipped after a 28.6 mm lift. An added finger check then stopped a replay of that carry. Neither result establishes physical readiness or a success rate. The CLI integration test used scripted local replies. [See the test details](HANDOFF.md#live-episode-evidence).
 
 ## Start on Linux
 
@@ -37,6 +35,7 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 |---|---|
 | `L → 1` | Prepare the reviewed controller build and test dependencies with robot networking disabled. |
 | `L → 2`, `L → 3` | Sign in to Codex on a trusted laptop, then add missing camera packages. Codex requests need internet. |
+| **m → 6 → c** after **L → 1** and **L → 2** | Start a live Codex agent in a new simulated scene with the episode monitor. Requires graphics through Docker (EGL), internet and permission to send simulated images. No robot connection. |
 | **L → 9** after **L → 1** | Rehearse the complete red can path in MuJoCo with fixed image selections and robot networking disabled. Expect `PASS IN SIMULATION`. It can take a minute. |
 | **m → 4 → c** after **L → 1** and **L → 2** | With permission, have live Codex choose two image points over MCP from the included simulated head photo. A proposal runs the same isolated physics test. HOLD skips it. No real camera or robot required. |
 | `m → 1` | Verify MCP with a synthetic image. The USB has the private x86-64 Linux Python runtime. A Git-only copy can download it with permission. |
@@ -44,10 +43,11 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 | `a → 3` | Rehearse both command paths with synthetic readings. |
 | `1`, then `t` | Choose the actual head feed with the lab and test continuity. |
 | `m → 2 → c` | Test live Codex through MCP with one approved photo. Only observation tools are exposed. |
-| Operator `plan`, then `m → 3 → c` | After commissioning, `check`, `park` and measuring the setup, request one plan from live Codex. Requires both Dex3 hands and the [operator procedure](monday/TASKS.md). |
-| Operator `mcp`, then `m → 3 → c` | After a verified real empty sweep, request a separate supervised transfer using a fresh head photo. |
-| `3`, `a → 5`, `a → 6` | Score five object positions and check the walking and table layouts. |
-| `5`, `6`, `9` | Record measured walk and placement outcomes, then view scores. Use `6 → 5` for a placement linked to its MCP request ID. |
+| **Operator `check → park → live`, then `m → 5 → c`** | One supervised physical RGB episode after commissioning. Read [the operator procedure](monday/TASKS.md) first. Clear the table from the arm sweep before parking. |
+| **6 → 6**, then **9** | Score an ended physical episode by ID from independent observation. |
+| `3`, `a → 5`, `5` | Test recognition, check the separate walking marker and score measured walking. |
+
+The **measured comparison** is still available via operator `plan → dry → mcp` and **m → 3**. Its fixture, optional positioning guide and [earlier simulation video](output/g1-can/transfer.mp4) apply only to that comparison. **L → 9** and **m → 4** exercise that planner. Keep these results separate from live episodes.
 
 **Physical validation is outstanding.** The controller can change robot mode and move fingers on startup. A trained operator must review the controller changes, verify in isolated simulation, provide physical support and independently test stopping before any real trial. Read [the operator guide](monday/TASKS.md) before using the physical panels. Closing the camera menu cannot stop the G1.
 
@@ -57,6 +57,8 @@ Opening the menu checks the computer. It sends no images or commands. Python 3.9
 |---|---|
 | [HANDOFF.md](HANDOFF.md) | Standalone Linux agent briefing and test plan. |
 | [monday/](monday/) | Active launcher, head RGB inputs, decision logic, controller preparation, command guard, measurements and offline tests. |
+| [live_rgb.py](src/unitree_g1_mcp/live_rgb.py) · [live_control.py](monday/live_control.py) · [live_motion.py](monday/live_motion.py) | Live MCP tools, operator supervision and individual hand movements. |
+| [live_launcher.py](monday/live_launcher.py) · [episode_log.py](monday/episode_log.py) · [episode.html](monday/episode.html) | Local monitor, recordings and offline playback. |
 | [physical.py](src/unitree_g1_mcp/physical.py) · [mcp_agent.py](monday/mcp_agent.py) · [mcp_link.py](monday/mcp_link.py) | Physical MCP tool definitions, live Codex launcher and one-use operator connection. The standard simulator entry point is unchanged. |
 | [monday/G1-runtime.zip](monday/G1-runtime.zip) | Pinned NVIDIA source subset, models, G1 geometry, Unitree SDK2 Python files and licenses. The launcher verifies and stages this archive. |
 | [tools/build_transfer.py](tools/build_transfer.py) | Rebuild the portable folder. The 10.3 GB Docker image and optional Linux downloads are cached outside Git. A clone can fetch them on demand. |

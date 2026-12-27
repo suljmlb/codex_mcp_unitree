@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G1 / Episode monitor</title>
+<style>
+*{box-sizing:border-box}body{--mint:#91f0cb;--muted:#aab8bf;--line:#29373f;background:#0c1216;color:#edf3f5;font:15px/1.5 system-ui,sans-serif;margin:0}main{max-width:1500px;margin:auto;padding:24px 4vw}header,.row{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:20px;position:sticky;top:0;background:#0c1216;z-index:2}
+h1{font-size:clamp(24px,3vw,38px);font-weight:520;letter-spacing:-.04em;margin:26px 0 16px}strong{letter-spacing:.08em;font-size:13px}small,time,code{font:13px ui-monospace,monospace;color:var(--muted)}
+#mode{border:1px solid #487766;color:var(--mint);border-radius:5px;padding:4px 8px;font-size:12px;letter-spacing:.06em}
+#mode.real{color:#ffd599;border-color:#a57238}button{cursor:pointer;border:1px solid #3d5966;border-radius:7px;background:#24353e;color:#fff;font-weight:650;padding:12px 16px}
+#stop{background:#ff655d;color:#230303;border-color:#ff655d;font-size:16px;padding:14px 22px}button:disabled{opacity:.55}
+section{display:grid;grid-template-columns:1fr 1fr;gap:18px}article,aside{overflow:hidden;background:#141e24;border:1px solid var(--line);border-radius:11px;min-width:0}
+article .row,aside .row{padding:14px 18px}h2{font-size:16px;font-weight:560;margin:0}
+.view{aspect-ratio:16/9;display:grid;place-items:center;background:#060a0d;color:var(--muted)}
+.view>*{grid-area:1/1}img{width:100%;height:100%;object-fit:contain;min-height:0;background:#060a0d}
+#note{color:#ffce8a;margin:12px 0 20px}#cue{font-size:18px;color:var(--mint);padding:10px 0;min-height:45px}
+#scrub{width:100%;accent-color:var(--mint);margin:12px 0}#timeline{overflow:auto;max-height:37vh}
+.entry{display:grid;grid-template-columns:75px 150px 1fr;gap:10px;border-top:1px solid var(--line);padding:10px 18px;align-items:baseline}b{font-weight:560;color:#a2e2ff}.jump{border:none;padding:2px 0;background:transparent;color:var(--mint);text-align:left;font:inherit;text-decoration:underline}
+#summary{white-space:pre-wrap;overflow-wrap:anywhere}footer{color:var(--muted);margin:16px 0}a{color:var(--mint)}[hidden]{display:none!important}
+@media(max-width:720px){section{grid-template-columns:1fr}.entry{grid-template-columns:62px 1fr}.entry span{grid-column:1/-1}header{gap:8px}#stop{padding:8px 12px}}
+</style></head>
+<body><main>
+<header><div class="row"><strong>UNITREE G1</strong><span id="mode">CONNECTING</span><small id="id"></small></div>
+<div class="row"><code id="elapsed">00:00</code><button id="stop" hidden>Stop episode</button></div></header>
+<div class="row"><h1>Can transfer</h1><span id="status" role="status">Waiting for session</span></div>
+<section>
+<article><div class="row"><h2>Head camera</h2><small id="count"></small></div><div class="view"><span>Waiting for camera</span><img id="camera" alt="Current head camera frame" hidden></div></article>
+<article><div class="row"><h2>Last image sent to Codex</h2><small id="seen"></small></div><div class="view"><span>Waiting for observation</span><img id="photo" alt="Exact MCP head image" hidden></div></article>
+</section>
+<div id="player" hidden><input id="scrub" aria-label="Episode time" type="range" min="0" step=".01" value="0"><div class="row"><button id="play">Play replay</button><span>Choose a decision below to jump to its image.</span></div></div>
+<div id="cue"></div>
+<div id="note">The browser requests a software stop. Keep the independent physical stop available. Closing this tab does not stop the robot.</div>
+<aside><div class="row"><h2>Decisions &amp; receipts</h2><small>NUDGES &nbsp; / &nbsp; FORWARD, LEFT, UP &nbsp; · &nbsp; 5 mm per tick</small></div>
+<div id="timeline"></div></aside>
+<p id="summary"></p>
+<footer>Image evidence and operator checks are recorded separately. A command receipt cannot confirm a successful grasp.</footer>
+</main>
+<script>
+const replay=/*EPISODE*/null;
+const el=k=>document.getElementById(k);
+let last='',playing=false,at=0,end=0,clock=0,stopped=false;
+const fmt=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(Math.max(0,n)).padStart(2,'0')).join(':');
+function photo(key,file){let node=el(key);if(!file){node.hidden=true;return}if(node.getAttribute('src')!==file)node.src=file;node.hidden=false}
+function render(d,now){
+ let t=now-d.started;el('elapsed').textContent=fmt(t);el('mode').textContent=(d.mode==='sim'?'SIMULATION':'REAL ROBOT')+(replay?'   /   REPLAY':d.active?'   /   LIVE':'   /   ENDED');
+ el('mode').classList.toggle('real',d.mode==='real');el('id').textContent=d.run.slice(0,10);
+ el('status').textContent=stopped&&d.active?'Stop requested':d.active&&d.events.length?'Recording':d.status;
+ el('stop').hidden=!!replay||!d.active;
+ if(replay)el('note').textContent='Keep replay.html with the recorded images.';
+ else if(!d.active)el('note').textContent='Saved in runs/episodes/'+d.run+'/  ·  Open replay.html in that folder.';
+ let file=d.latest;if(replay){
+ let lo=0,hi=d.frames.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(d.frames[mid].ts<=now)lo=mid+1;else hi=mid}
+ file=d.frames[lo-1]?.file;
+ }
+ photo('camera',file);el('count').textContent=d.count+' recorded';
+ let events=d.events.filter(e=>e.ts<=now);
+ let images=events.filter(e=>e.photo),seen=images.at(-1);
+ photo('photo',seen?.photo);el('seen').textContent=seen?'#'+seen.frame+'  /  '+images.length+' sent':'';
+ const cue=events.filter(e=>e.delta&&e.cue).at(-1);
+ el('cue').textContent=cue?cue.name+'  /  '+cue.cue:'';
+ let key=d.events.length+'-'+(replay?events.length:0);
+ if(last!==key){last=key;const rows=[];
+ for(const e of d.events.slice().reverse()){
+ if(e.photo||['Received','Head frame','get_task'].includes(e.name))continue;
+ const div=document.createElement('div');div.className='entry';
+ if(replay&&e.ts>now)div.style.opacity='0.6';
+ if(replay&&e===cue)div.style.background='#21463c';
+ let when=document.createElement('time');when.textContent=fmt(e.ts-d.started);
+ let name=document.createElement(replay?'button':'b');name.textContent=e.name;
+ if(replay){name.className='jump';name.onclick=()=>seek(e.ts-d.started)}
+ let text=document.createElement('span');text.textContent=(e.delta?.length?'['+e.delta.join(', ')+']  ':'')+(e.cue||'');
+ div.append(when,name,text);rows.push(div)}
+ const panel=el('timeline');panel.replaceChildren(...rows);
+ const active=rows.find(r=>r.style.background);
+ if(replay&&!active)panel.scrollTop=panel.scrollHeight;
+ if(active)panel.scrollTop+=active.getBoundingClientRect().top-panel.getBoundingClientRect().top-55}
+ el('summary').textContent=d.summary;
+}
+function seek(t){at=Math.max(0,Math.min(t,end));el('scrub').value=at;render(replay,replay.started+at)}
+function tick(ts){if(playing){seek(at+(ts-clock)/1000);if(at>=end){playing=false;el('play').textContent='Play replay'}}clock=ts;requestAnimationFrame(tick)}
+async function poll(){
+ try{let res=await fetch('./data',{cache:'no-store',signal:AbortSignal.timeout(2000)});if(!res.ok)throw Error();
+ let d=await res.json();render(d,Date.now()/1000);if(!d.active)return;
+ }catch{el('status').textContent='Disconnected. Check the operator terminal.';el('camera').hidden=true}
+ setTimeout(poll,300)}
+el('stop').onclick=async()=>{stopped=true;el('stop').disabled=true;try{
+ let r=await fetch('./stop',{method:'POST',headers:{'X-Episode-Stop':'1'},signal:AbortSignal.timeout(900)});if(!r.ok)throw Error();
+ el('note').textContent='Stop requested. Check the robot and operator terminal. No automatic release.'
+ }catch{el('note').textContent='Stop request failed. Use the independent stop.';el('stop').disabled=false}};
+if(replay){el('player').hidden=false;end=Math.max(0,(replay.frames.at(-1)?.ts||0)-replay.started,(replay.events.at(-1)?.ts||0)-replay.started);
+ el('scrub').max=end;el('scrub').oninput=e=>seek(+e.target.value);
+ el('play').onclick=()=>{if(at>=end)seek(0);playing=!playing;el('play').textContent=playing?'Pause':'Play replay'};
+ seek((replay.events.filter(e=>e.photo)[0]?.ts||replay.started)-replay.started);requestAnimationFrame(tick);
+}else poll();
+</script></body></html>

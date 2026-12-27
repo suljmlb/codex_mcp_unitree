@@ -46,12 +46,12 @@ class Gate(unittest.TestCase):
         self.assertIn("park", session.options())
         self.assertNotIn("plan", session.options())
         session.parked = True
-        self.assertEqual(session.options(), ["unpark", "plan"])
+        self.assertEqual(session.options(), ["unpark", "live", "plan"])
         session.profile = {"source": "rgb-simulation"}
         self.assertNotIn("mcp", session.options())
         session.empty = [0.0] * 7
         self.assertIn("mcp", session.options())
-        for op in ("short", "walk", "teach", "check", "pick", "plan"):
+        for op in ("short", "walk", "teach", "check", "pick", "plan", "live"):
             with self.assertRaises(RuntimeError):
                 session.attempt(op)
 

@@ -249,7 +249,9 @@ class Feed:
             check(stamp > self.last, "Head clock repeated or reversed")
         self.last = stamp
         digest = hashlib.sha256(data).hexdigest()
-        if self.frame and self.frame[0]["sha256"] == digest:
+        # A new render after a physics step can be pixel-identical in a paused
+        # simulation. Keep the frozen-camera check on every physical source.
+        if self.source != "virtual" and self.frame and self.frame[0]["sha256"] == digest:
             check(now - self.changed < 1.2, "Frozen head feed")
             return
         self.changed = now
@@ -263,6 +265,9 @@ class Feed:
             sha256=digest,
         )
         packet = json.dumps(info).encode() + b"\n" + data
+        tape = getattr(self, "tape", None)
+        if tape is not None:
+            tape.record(info, data)
         atomic(self.directory / "head.bin", packet)
         self.frame = info, data
 

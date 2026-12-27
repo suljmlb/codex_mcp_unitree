@@ -80,6 +80,7 @@ def build(dest, download=False):
         *sorted(KIT.glob("*.md")),
         *sorted(KIT.glob("*.sh")),
         KIT / "preview.html",
+        KIT / "episode.html",
         KIT / "mcp-linux.json",
         ARCHIVE,
         KIT / "G1-Green-A4.pdf",

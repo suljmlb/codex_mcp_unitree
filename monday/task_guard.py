@@ -3,10 +3,11 @@
 import math
 import secrets
 
-PROTOCOL = "g1-field-v2"
+PROTOCOL = "g1-field-v3"
 ZERO = [0.0, 0.0, 0.0]
 TTL = 0.12
 TASKS = {
+    "live": 7.0,
     "park": 7.0,
     "unpark": 7.0,
     "short": 3.6,
@@ -205,6 +206,16 @@ class Receiver:
                 if self.kind in ("park", "unpark"):
                     self.park = ParkPath(self.kind, self.names, self.base)
                     self.begin_stamp = p["stamp"]
+                if self.kind == "live":
+                    require(
+                        all(
+                            abs(v - PARK.get(name, 0.0)) < 0.008
+                            for name, v in zip(self.names, self.base)
+                            if name not in ACTIVE
+                        ),
+                        "Right arm must remain parked and open",
+                    )
+                self.live_family = None
                 self.previous = self.base.copy()
                 self.goal = None
             require(
@@ -229,7 +240,7 @@ class Receiver:
             require(not finish or v == 0, "Missing stop")
             require(finish or abs(v - self.speed) <= 0.20 * elapsed + 0.008, "Speed step")
             goal = dict(navigate_cmd=[float(v), 0.0, 0.0], target_time=now + 0.04)
-            if self.kind in ("pick", "dry", "park", "unpark"):
+            if self.kind in ("pick", "dry", "park", "unpark", "live"):
                 require(env.with_hands, "Both hands required")
                 upper = p["upper"]
                 require(valid(upper, 28), "Invalid upper body target")
@@ -249,6 +260,18 @@ class Receiver:
                         name in (PARK if parking else ACTIVE) or abs(value - self.base[i]) < 1e-6,
                         "Unexpected joint",
                     )
+                    if self.kind == "live":
+                        # One short, stationary left-arm OR finger segment.
+                        require(
+                            abs(value - self.base[i]) <= (1.5 if name in HAND else 0.98),
+                            "Excessive live segment",
+                        )
+                        if name in ACTIVE and abs(value - self.base[i]) > 1e-6:
+                            family = "fingers" if name in HAND else "arm"
+                            require(
+                                self.live_family in (None, family), "Cannot mix grasp and reach"
+                            )
+                            self.live_family = family
                     rate = 0.8 if name in HAND else 0.45
                     require(
                         abs(value - self.previous[i]) <= rate * elapsed + 0.012, "Joint target step"

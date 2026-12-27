@@ -145,6 +145,8 @@ def checked_tree():
             shutil.copyfile(ROOT.parent / "scripts/system0.py", app / "system0.py")
         shutil.copyfile(ROOT / "can-example.jpg", app / "can-example.jpg")
         (app / "runs").mkdir()
+        for name in ("virtual", "episodes"):
+            (app / "runs" / name).mkdir()
         files = {
             p.relative_to(folder).as_posix(): checksum(p)
             for p in sorted(folder.rglob("*"))
@@ -172,11 +174,11 @@ def require_local():
 
 def docker(tree, image, role, args, mode="sim"):
     check(
-        role in ("check", "probe", "controller", "tasks") and mode in ("sim", "real"),
+        role in ("check", "probe", "controller", "tasks", "virtual") and mode in ("sim", "real"),
         "Unknown command",
     )
     check(image in IMAGE_IDS, "Pinned NVIDIA Docker image missing or changed")
-    check(role != "check" or mode == "sim", "Checks must be isolated")
+    check(role not in ("check", "virtual") or mode == "sim", "Checks must be isolated")
     name = PREFIX + "-" + mode
     cmd = [
         "docker",
@@ -209,7 +211,17 @@ def docker(tree, image, role, args, mode="sim"):
         cmd += ["--network=host" if mode == "real" else "--network=none"]
     for key in ("kit", "original", "reviewed"):
         cmd += ["--mount", f"type=bind,src={tree / key},dst=/{key},readonly"]
-    if role != "check":
+    if role == "virtual":
+        # No host network, real camera folder or real controller bridge.
+        for section in ("virtual", "episodes"):
+            cmd += ["--mount", f"type=bind,src={ROOT / 'runs' / section},dst=/kit/runs/{section}"]
+        cmd += [
+            "--env",
+            "MUJOCO_GL=egl",
+            "--env",
+            "NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics",
+        ]
+    elif role != "check":
         cmd += ["--mount", f"type=bind,src={ROOT / 'runs'},dst=/kit/runs"]
     return cmd + [
         "--workdir",
@@ -450,7 +462,7 @@ def menu():
     print("3  Set up camera packages                     4  Run laptop checks again")
     print("5  Open isolated simulator                    6  Open real controller · lab operator")
     print("7  Open task terminal for simulation          8  Open task terminal for real G1")
-    print("9  Simulate the head RGB can transfer with the robot network disabled")
+    print("9  Measured comparison · simulate the can transfer offline")
     choice = ask("Laptop", tuple("123456789"))
     if choice == "1":
         prepare(
