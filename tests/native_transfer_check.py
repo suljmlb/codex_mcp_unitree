@@ -75,7 +75,7 @@ def check_operator_link():
             link.close()
 
 
-def test_physics(base):
+def test_physics(base, *, render_only=False):
     from can_benchmark import Rig
     from can_sim import Arena
     from live_motion import Arm
@@ -87,13 +87,14 @@ def test_physics(base):
         vendor, dict(page=[0.378, -0.044], z=0.762, height=0.122, radius=0.033), [0.344, 0.167]
     )
     check(isinstance(scene.gear, PhysicsPolicy), "Expected native CPU simulation")
-    if sys.platform == "linux":
+    if render_only:
         import mujoco as mj
 
         with mj.Renderer(scene.m, 450, 800) as renderer:
             frame = scene.render(renderer)
             check(frame.shape == (450, 800, 3) and frame.std() > 1, "Invalid simulated head RGB")
         print("Rendered a simulated RGB head frame")
+        return
     robot = Rig(scene, None)
     robot.run("check")
     arm = Arm(vendor, robot, scene.state(), 0.5)
@@ -151,7 +152,7 @@ def test_physics(base):
     )
     check(
         peak > 0.012 and supported and margin > 0 and clear == 155,
-        "Fixed simulation did not complete",
+        f"Fixed simulation did not complete, {peak=}, {supported=}, {margin=}, {clear=}",
     )
 
 
@@ -161,6 +162,22 @@ if __name__ == "__main__":
 
     tree = Path(sys.argv[1]).resolve(strict=True)
     activate(tree)
-    if sys.platform == "linux":
+    mode = sys.argv[2] if len(sys.argv) > 2 else "transfer"
+    # Surface the failing step in public CI annotations even when raw logs require login.
+    import traceback
+
+    def show_problem(kind, value, tb):
+        frame = traceback.extract_tb(tb)[-1]
+        print(
+            f"::error::{mode} failed in {Path(frame.filename).name} line {frame.lineno} - {kind.__name__} {str(value).splitlines()[0][:200] if str(value) else ''}",
+            flush=True,
+        )
+        sys.__excepthook__(kind, value, tb)
+
+    sys.excepthook = show_problem
+    if mode == "link":
         check_operator_link()
-    test_physics(tree)
+    elif mode in ("render", "transfer"):
+        test_physics(tree, render_only=mode == "render")
+    else:
+        raise ValueError(mode)

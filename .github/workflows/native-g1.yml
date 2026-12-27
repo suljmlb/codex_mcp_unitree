@@ -24,12 +24,25 @@ jobs:
       - name: Check operator boundaries without hardware
         working-directory: monday
         run: python3 -B -m unittest -q test_native
-      - name: Test private operator connection and fixed can transfer in physics
+      - name: Locate verified build
+        id: cpu
         run: |
           interpreter=$(find monday/runs/native -path '*/python/bin/python3.10' -print -quit)
           build=$(dirname "$(find monday/runs/native -name simulation.json -print -quit)")
-          xvfb-run -a "$interpreter" -I -B tests/native_transfer_check.py "$build"
+          test -x "$interpreter" && test -f "$build/simulation.json"
+          echo "interpreter=$interpreter" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          cat "$build/simulation.json"
+      - name: Check the task client on a private test socket
+        run: '"${{ steps.cpu.outputs.interpreter }}" -I -B tests/native_transfer_check.py "${{ steps.cpu.outputs.build }}" link'
+      - name: Render the simulated head RGB view
+        if: ${{ !cancelled() && steps.cpu.outcome == 'success' }}
+        run: 'xvfb-run -a "${{ steps.cpu.outputs.interpreter }}" -I -B tests/native_transfer_check.py "${{ steps.cpu.outputs.build }}" render'
+      - name: Verify the fixed contact dynamics fixture
+        if: ${{ !cancelled() && steps.cpu.outcome == 'success' }}
+        run: '"${{ steps.cpu.outputs.interpreter }}" -I -B tests/native_transfer_check.py "${{ steps.cpu.outputs.build }}" transfer'
       - name: Check the separate MCP environment on a synthetic frame
+        if: ${{ !cancelled() }}
         working-directory: monday
         run: |
           python3 -B - <<'PY'
