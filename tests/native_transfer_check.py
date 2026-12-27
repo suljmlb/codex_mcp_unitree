@@ -32,15 +32,19 @@ def check_operator_link():
         link = native_link.Link(server, cfg.to_dict())
         try:
             feed = Feed("replay", Path(tmp))
-            feed.accept(0, next((ROOT / "frames").glob("*.jpg")).read_bytes())
+            photos = sorted((ROOT / "frames").glob("*.jpg"))
+            feed.accept(0, photos[0].read_bytes())
             driver.head_frame()
             start = pool.submit(driver.connect)
-            end = time.monotonic() + 3
+            end = time.monotonic() + 30
             while not start.done():
                 check(time.monotonic() < end, "Missing client handshake")
                 link.poll()
                 time.sleep(0.001)
             start.result()
+            # A real camera keeps publishing while Pinocchio loads its model.
+            # Leave the production freshness rules intact and supply the next frame.
+            feed.accept(0, photos[1].read_bytes())
             now = time.monotonic()
             guard = dict(
                 protocol=PROTOCOL,
@@ -63,6 +67,7 @@ def check_operator_link():
                 check(time.monotonic() - now < 0.1, "Controller response late")
                 time.sleep(0.001)
             driver.arm()
+            check(driver.seq == 2, "Operator did not read the fresh camera frame")
             request = packet(driver, "check", "a" * 32, 0, "begin")
             driver.send(request)
             check(link.poll() == request, "Operator request changed")
