@@ -2,13 +2,19 @@ MONDAY • UNITREE G1
 
 This optional export is for offline use. A normal lab session only
 requires the empty can and one green A4 sheet. For online setup use
-the physical_benchmark branch on GitHub and sh monday.sh --setup.
+the physical_benchmark branch on GitHub and sh monday.sh --check.
 The steps below apply only when using this separate transfer folder.
 Bring an empty, undented red Coca-Cola can and one green A4 sheet.
 You can use G1-Monday/G1-Green-A4.pdf. No positioning guide, tape
 measure or extra marker is needed for live pick-and-place. Bring a
 tape measure and tape only if you also want to score walking.
 G1-Monday-Checklist.pdf is an optional paper scorecard.
+
+Low on space? Open a terminal inside G1-Monday and read LITE.md.
+Run sh monday.sh --lite to use the small observation menu directly.
+Add --out "/media/USER/DRIVE" with your actual mounted folder to
+keep results on approved USB storage. Lite never drives the robot.
+The drive holds files. Docker needs separate space for its images.
 
 Use a trusted x86-64 Linux account. For the controller, plan on a
 local NVIDIA GPU, Docker Engine with GPU access, about 50 GB free,

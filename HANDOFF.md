@@ -6,6 +6,17 @@ You are the engineering agent helping the operator at a rare lab session. First 
 
 **Operator boundary** — You can inspect code, run offline diagnostics, explain problems, prepare changes on a disconnected copy and analyze logs. A trained person at the G1 owns the physical support, clear area, independent stop, robot mode, activation, hand calibration, control authority and recovery. Never enter operator confirmation phrases for them. Never start real control as a diagnostic, drive through raw motor topics, or retry an uncertain movement. Starting the real controller alone can release an existing mode and move the fingers. Closing a terminal, losing a network link or requesting a software stop does not guarantee a physical stop.
 
+## Low disk space or no Docker
+
+**Check before installing.** In a checkout run `sh monday.sh --check` first. Look for the pinned NVIDIA image and confirm free space on Docker's actual image disk with the lab. The project and Docker can be on different disks. A fresh install needs roughly 50 GB of headroom. An installed image may need much less. Leave enough for working files and recordings. Never prune, relocate or restart a lab service to free space.
+
+If space is tight, skip the full tests, `--setup` and `--download`. Use `sh monday.sh --lite` from the branch, or [download only G1 Lite](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) and run the same command in the extracted folder. Read `LITE.md` beside `lite.py`. Lite uses Python 3.9+, starts no controller and installs nothing. No extra props. For a lab-approved USB drive use `sh monday.sh --lite --out "/media/USER/DRIVE"` with its actual mounted folder. Verify the printed path. A USB drive can hold files and reports. It does not automatically increase Docker storage.
+
+1. Try **2 → Enter → 9** on replay, then **x**. Keep practice scores separate. With permission use **1 → t** on the stationary robot, then **3 → 3** to collect five labeled views. Keep the green A4 visible and move the can only with the workspace secured. These perception tests are separate from random placement in a live episode.
+2. If Codex is installed and sharing is authorized, sign in with **l**. Score the same saved photos with **3** and test visible placement with **p** on fresh images. The observer label stays local. Lite stores selected JPEGs and scorecards only. A single photo cannot establish a successful grasp or transfer.
+3. With Unitree SDK2 Python already configured use **7** for passive state reception. Use **5** and **6** to score independently operated turns, shuttle, circle and transfers. Save the entire results folder. Report the lab's actual controller and any assistance. Do not credit these to our SONIC-Gear or live agent.
+4. With room for the CLI and private MCP environment, the full checkout also supports an observation-only live participant without installing the image. Open `sh monday.sh`, use **L → 2**, **m → 1**, then **1 → t**, **m → 2 → c** with permission. Keep all physical startup panels closed.
+
 ## First decision for the Linux agent
 
 The engineering agent prepares the laptop. The separate Codex participant launched by **m** makes the visual decisions. Preserve that separation. Start with the [working folder](#choose-one-working-folder) and [passive checks](#first-ten-minutes) below. Give the operator one line per benchmark with the checks passed, blockers, next disconnected step and any hardware uncertainty.

@@ -2,32 +2,43 @@
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
+**Low on disk space?** [Download G1 Lite directly](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) · [Backup benchmarks and USB instructions](monday/LITE.md). Extract the ZIP, open its folder and run `sh monday.sh --lite`. Python 3.9+ is enough for replay, local capture over an existing SSH camera connection and observer scores. No Docker or package installation. Lite sends no motion commands.
+
 [Optional digital scorecard](output/pdf/G1-Monday-Checklist.pdf) · [Green A4 printout](monday/G1-Green-A4.pdf) · [Operator procedure](monday/TASKS.md) · [Camera options](monday/README.md)
 
 ## Start on the lab laptop
 
 **Bring only one empty, undented red Coca-Cola can and a green A4 sheet.** No USB drive, additional printout, marker or measuring tools are required for the two main benchmarks. The lab provides the laptop, internet, G1, wired connection, head camera, table and supervised test area.
 
-From a normal Linux account with permission to use Docker and download the dependencies, run
+Start with a passive disk and laptop check from a normal Linux account.
 
 ```sh
 git clone --depth 1 --branch physical_benchmark https://github.com/suljmlb/codex_mcp_unitree.git
 cd codex_mcp_unitree
+sh monday.sh --check
+```
+
+Without Git, [download the branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip), extract it and run the check from its top folder. If the controller image is missing, plan for about **50 GB free on Docker's disk**. If space is tight, run `sh monday.sh --lite` instead of setup. A flash drive can hold the kit and results. Docker keeps its own image storage.
+
+With enough space and lab permission to download and use Docker, run
+
+```sh
 sh monday.sh --setup
 sh monday.sh
 ```
 
-Without Git, [download the branch ZIP](https://github.com/suljmlb/codex_mcp_unitree/archive/refs/heads/physical_benchmark.zip), extract it on a writable local disk and run the two `sh` commands in its top folder. To reopen the same menu later, use just `sh monday.sh`.
+To reopen the same menu later, use just `sh monday.sh`.
 
 **To start with the Linux coding agent**, run `sh monday.sh --agent` from the checkout. It can download the CLI into this project if needed. Sign in on the trusted laptop and give the agent this request.
 
-> Read AGENTS.md and HANDOFF.md. Run the disconnected checks and set up both benchmarks from GitHub. Help me rehearse in simulation. Leave camera sharing, physical startup and movement approvals to the operator.
+> Read AGENTS.md and HANDOFF.md. Check disk space first. Use G1 Lite if storage is tight. Otherwise set up both benchmarks from GitHub and help me rehearse in simulation. Leave camera sharing, physical startup and movement approvals to the operator.
 
 **Allow time for the first download.** The branch includes the code, models, robot geometry, SDK files, browser views and guides. Setup fetches up to 10.6 GB from Docker Hub, GitHub and Python package hosting, including the pinned 10.3 GB NVIDIA image. At 100 Mbps a full download takes about 14 minutes under ideal conditions, plus time to unpack and check the software. The lab can run setup ahead of time under the same account, without a G1 or a Codex login.
 
 | Command | Effect |
 |---|---|
 | `sh monday.sh --check` | Passive laptop and file inventory. Read all warnings even if the file check succeeds. |
+| `sh monday.sh --lite` | [Backup menu](monday/LITE.md). Try **2 → Enter → 9** offline. To save to an existing USB folder, append `--out "/media/USER/DRIVE"` with its real path. |
 | `sh monday.sh --setup` | Prepare or reuse the CLI, private MCP Python, camera packages and controller. Run the synthetic MCP test and isolated GPU, model and guard checks. No login, camera access or robot control. |
 | `sh monday.sh` | Open the menu. Use **b → 1** for controller simulation or **L → 2** then **m → 6** for live Codex in simulation with image permission. |
 | `sh monday.sh --download` | Optional resumable cache for unreliable networks. Rerun to resume, then use `--setup`. Needs about 11 GB extra space. Skip this on a normal setup. |

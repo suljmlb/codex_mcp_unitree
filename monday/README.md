@@ -2,6 +2,8 @@
 
 **Choose [live Codex over MCP](LIVE_CODEX.md) or [SONIC-Gear only](SONIC_GEAR.md).** Read [TASKS.md](TASKS.md) with the operator before hardware. The Linux engineering agent should read `HANDOFF.md` at the top of the downloaded project.
 
+**If space is tight**, use [G1 Lite](LITE.md) with `sh monday.sh --lite` before downloading anything large. It provides head RGB checks, an optional passive state check and observer scores without Docker or motion. An approved USB drive can store the results.
+
 From the `physical_benchmark` checkout or the extracted GitHub branch ZIP, use the repository root or this directory. No USB drive is needed. Start with `sh monday.sh --check` for a passive inventory, or `sh monday.sh --agent` to open the Linux setup agent. With lab permission for up to 10.6 GB of downloads and Docker, run
 
 ```sh

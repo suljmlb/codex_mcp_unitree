@@ -191,11 +191,11 @@ def episode_record(root):
     return candidates[idx - 1]
 
 
-def operator_card(root, walk):
+def operator_card(root, walk, *, manual_only=False):
     print("Score an existing lab trial. This record sends no commands and needs no connection.")
     print("Choose what drove the robot for this attempt.")
     methods = {"1": "Unitree controls", "2": "Lab WBC", "3": "Other or unknown", "4": "Practice"}
-    if not walk:
+    if not walk and not manual_only:
         methods["5"] = "Measured transfer"
         methods["6"] = "Live RGB episode"
     key = ask("   ".join(k + " " + v for k, v in methods.items()), tuple(methods))
@@ -307,8 +307,9 @@ def show(feed, message):
 
 def clear_proposal(feed):
     if feed:
-        atomic(feed.directory / "choice.json", b"{}")
-        atomic(feed.directory / "task.json", b"{}")
+        if feed.publish:
+            atomic(feed.directory / "choice.json", b"{}")
+            atomic(feed.directory / "task.json", b"{}")
         feed.result = None
         feed.selected = None
         feed.panel = ""

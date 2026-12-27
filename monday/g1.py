@@ -73,23 +73,25 @@ def doctor():
 
 
 @contextlib.contextmanager
-def camera_session(args):
+def camera_session(args, *, scratch=None):
     from preview import serve
 
     stop = threading.Event()
     name, frames = select_feed(args, stop)
-    feed = Feed(name, BRIDGE)
+    bridge = BRIDGE if scratch is None else scratch
+    feed = Feed(name, bridge, publish=scratch is None)
     feed.menu = getattr(args, "menu", False)
-    root = RUNS / "photos" / feed.session
+    root = (RUNS if scratch is None else scratch) / "photos" / feed.session
     root.mkdir(parents=True)
     worker = threading.Thread(target=feed.run, args=(frames, stop), daemon=True)
     server = None
-    link = BRIDGE / "choice.json"
-    head = BRIDGE / "head.bin"
-    for path in (head, link, BRIDGE / "choice.jpg", BRIDGE / "task.json", BRIDGE / "task.jpg"):
+    link = bridge / "choice.json"
+    head = bridge / "head.bin"
+    for path in (head, link, bridge / "choice.jpg", bridge / "task.json", bridge / "task.jpg"):
         path.unlink(missing_ok=True)
     print("Source", name, "• Camera process has no robot command publisher.")
-    print("Photos", root)
+    if scratch is None:
+        print("Photos", root)
     print("Connecting…", flush=True)
     worker.start()
     try:
@@ -114,9 +116,9 @@ def camera_session(args):
         link.unlink(missing_ok=True)
         worker.join(timeout=3)
         head.unlink(missing_ok=True)
-        (BRIDGE / "choice.jpg").unlink(missing_ok=True)
-        (BRIDGE / "task.json").unlink(missing_ok=True)
-        (BRIDGE / "task.jpg").unlink(missing_ok=True)
+        (bridge / "choice.jpg").unlink(missing_ok=True)
+        (bridge / "task.json").unlink(missing_ok=True)
+        (bridge / "task.jpg").unlink(missing_ok=True)
         if server:
             server.shutdown()
             server.server_close()
@@ -209,6 +211,7 @@ def main(argv=None):
         vis.add_argument("--once", action="store_true", help="Save one photo locally, then exit")
     probe = sub.add_parser("probe", help="Receive Unitree state only")
     probe.add_argument("--interface", required=True)
+    probe.add_argument("--report-dir", type=Path, default=RUNS, help="Store the passive check here")
     probe.add_argument(
         "--body-only", action="store_true", help="Only listen for body data. No hands required."
     )
@@ -229,10 +232,10 @@ def main(argv=None):
     elif args.cmd == "probe":
         from probe import probe
 
-        RUNS.mkdir(exist_ok=True)
+        args.report_dir.mkdir(exist_ok=True)
         probe(
             args.interface,
-            RUNS / ("probe-" + secrets.token_hex(5) + ".json"),
+            args.report_dir / ("probe-" + secrets.token_hex(5) + ".json"),
             body_only=args.body_only,
         )
     elif args.cmd == "station":

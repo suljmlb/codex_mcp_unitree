@@ -4,6 +4,8 @@
 
 **Pick the experiment before setup.** Read [SONIC-Gear only](SONIC_GEAR.md) for controller courses or [live Codex](LIVE_CODEX.md) for stationary can transfer. Both require the [operator checks](#operator-checks) before hardware. Then go directly to [A2](#controller-courses) or [B](#live-rgb). Sections A and C are independent comparisons. The primary tests require neither a target marker nor a measured tabletop.
 
+**If storage is limited**, stop after `sh monday.sh --check` and see [G1 Lite](LITE.md). Run `sh monday.sh --lite` for camera, perception and passive state tests or to record lab-operated trials. Lite cannot move the robot.
+
 ## Before the visit
 
 **The laptop can supply the controller.** The robot still needs developer access, a working wired connection and a compatible 29-joint body. The tabletop trial additionally requires two working Dex3 hands. The lab need not have NVIDIA's controller, its source repository or its models already installed. The portable route is for a local x86-64 Linux machine. NVIDIA recommends Ubuntu 22.04 with an NVIDIA GPU and driver, Docker Engine and NVIDIA Container Toolkit. Check that the borrowing account can use Docker and has sufficient storage. [NVIDIA setup and operation](https://github.com/NVlabs/GR00T-WholeBodyControl/blob/1e1ec4f5f27e6c3e03048f693bd7c60cce04afda/docs/source/references/decoupled_wbc.md)

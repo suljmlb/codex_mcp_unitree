@@ -92,6 +92,33 @@ def required():
     return issues
 
 
+def storage_status():
+    """Show the checkout disk separately from Docker. Never infer a custom containerd root."""
+
+    def report(label, path):
+        try:
+            free = shutil.disk_usage(path).free / 1e9
+        except OSError:
+            print(f"  {label} • space unknown at {path}")
+        else:
+            print(f"  {label} • {free:.1f} GB free at {path}")
+
+    report("Project", ROOT)
+    if platform.system() == "Linux":
+        socket = os.environ.get("DOCKER_HOST") or capture(
+            "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"
+        )
+        if socket.startswith("unix:///"):
+            folder = capture("docker", "info", "--format", "{{.DockerRootDir}}")
+            if folder.startswith("/"):
+                report("Docker root", folder)
+                driver = capture("docker", "info", "--format", "{{json .DriverStatus}}")
+                if not driver or "io.containerd.snapshotter" in driver:
+                    report("Possible containerd image store", "/var/lib/containerd")
+                    print("  Ask the lab to confirm the actual image disk. It may be elsewhere.")
+    print("  Budget about 50 GB for a fresh controller setup. Short on space? sh monday.sh --lite")
+
+
 def status():
     print(
         "G1 laptop check •",
@@ -100,6 +127,7 @@ def status():
         "• Python",
         platform.python_version(),
     )
+    storage_status()
     for issue in required():
         print("  CHECK", issue)
     print("  NVIDIA image", "cached" if image_id() else "not detected locally")
@@ -135,7 +163,7 @@ def check_kit(root):
     if not system0.is_file():
         system0 = root.parent / "scripts/system0.py"
     files = """
-        G1-runtime.zip TASKS.md g1.py launcher.py preview.html tasks.py task_guard.py
+        G1-runtime.zip TASKS.md LITE.md lite.py g1.py launcher.py preview.html tasks.py task_guard.py
         linux-tools.json linux_tools.py cache_image.py offline_image.py
         gear_ros.py stage_guard.py can_arm.py can_sim.py can_benchmark.py can-example.jpg
         SONIC_GEAR.md gait.py gait_run.py gait_sim.py gait_monitor.py gait_report.py gait.html

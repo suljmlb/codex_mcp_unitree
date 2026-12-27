@@ -228,7 +228,8 @@ def replay(stop):
 
 
 class Feed:
-    def __init__(self, source, folder):
+    def __init__(self, source, folder, *, publish=True):
+        self.publish = publish
         self.source = source
         self.session = secrets.token_hex(16)
         self.directory = folder
@@ -264,11 +265,11 @@ class Feed:
             received=now,
             sha256=digest,
         )
-        packet = json.dumps(info).encode() + b"\n" + data
         tape = getattr(self, "tape", None)
         if tape is not None:
             tape.record(info, data)
-        atomic(self.directory / "head.bin", packet)
+        if self.publish:
+            atomic(self.directory / "head.bin", json.dumps(info).encode() + b"\n" + data)
         self.frame = info, data
 
     def capture(self):
@@ -371,6 +372,7 @@ def read_frame(path):
 
 
 def snapshot(feed, root, ask=False, model=classify, expected=None):
+    check(feed.publish, "Observation-only feed cannot create a gesture proposal")
     # Clear the preceding result even if this request fails or yields no action.
     atomic(feed.directory / "task.json", b"{}")
     link = feed.directory / "choice.json"

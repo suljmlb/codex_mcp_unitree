@@ -2,6 +2,8 @@
 
 Read [HANDOFF.md](HANDOFF.md) first. You are helping the lab operator set up and diagnose two experiments. The benchmark participant is a **separate** Codex process launched by the menu. Keep your shell, setup notes, simulated ground truth and past trials out of its observations.
 
+**Check space first.** Run `sh monday.sh --check` before the larger tests or downloads. If a fresh controller install would crowd the Docker image disk (budget about 50 GB), skip setup, downloads and the full test suite. Open `LITE.md` next to `laptop.py` and use `sh monday.sh --lite`. Save results to an approved mounted folder with `--out` if needed. Do not clean up or move lab files, Docker images or services. Report any lab-operated trials separately.
+
 ## Start disconnected
 
 1. Use one working copy. In Git, confirm `git status -sb` shows `physical_benchmark` and record `git rev-parse HEAD`. For a GitHub ZIP use its extracted top folder. No external drive is expected. Preserve any existing runs.

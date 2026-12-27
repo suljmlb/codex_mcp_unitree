@@ -130,7 +130,7 @@ def child(*args):
         print("That check stopped. No automatic retry.")
 
 
-def probe_menu():
+def probe_options():
     require_tools("Unitree")
     print("Listen to the G1 without commanding it. Choose the wired robot adapter.")
     adapters = [k for _, k in socket.if_nameindex() if k not in ("lo", "lo0")]
@@ -140,7 +140,11 @@ def probe_menu():
     i = ask("Adapter number", [str(j + 1) for j in range(len(adapters))])
     setup = ask("1 Body only or unknown hands   2 Body, second IMU and both Dex3 hands", ("1", "2"))
     opts = ["--body-only"] if setup == "1" else []
-    child("probe", "--interface", adapters[int(i) - 1], *opts)
+    return ["--interface", adapters[int(i) - 1], *opts]
+
+
+def probe_menu():
+    child("probe", *probe_options())
 
 
 def controller_menu(feed):
@@ -215,7 +219,7 @@ def single(root, feed, photos):
         ask("If sharing is permitted, type c to send one photo to Codex", ("c",))
     source = feed.source if option == "1" else "imported JPEG"
     with Attempt(root, "One photo", source, method) as card:
-        if option == "1" and method == "Codex":
+        if option == "1" and method == "Codex" and feed.publish:
             vision.snapshot(feed, photos, True)
             result = feed.result
             image = feed.selected
