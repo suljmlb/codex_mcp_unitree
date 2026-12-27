@@ -1,5 +1,7 @@
 # Monday’s G1 benchmarks
 
+**If either arm is unavailable, skip all physical controller startup, including walking.** If only a Dex3 hand is unavailable, skip physical manipulation. See [the single-arm guide](ONE_ARM.md) for native simulation **m → 7** on either side and **Lite → v** for a separate review of two saved head photos. Use the updated kit containing those options.
+
 **These are experimental motion commands.** They can send real targets to a specially prepared NVIDIA controller. Physical validation is outstanding. Try the disconnected rehearsal first. A lab operator should review this page before Monday.
 
 **Pick the experiment before setup.** Read [SONIC-Gear only](SONIC_GEAR.md) for controller courses or [live Codex](LIVE_CODEX.md) for stationary can transfer. Both require the [operator checks](#operator-checks) before hardware. Then go directly to [A2](#controller-courses) or [B](#live-rgb). Sections A and C are independent comparisons. The primary tests require neither a target marker nor a measured tabletop.

@@ -92,7 +92,22 @@ def reset_navigation(policy):
 
 
 class Receiver:
-    def __init__(self, model, mode):
+    def __init__(self, model, mode, *, rehearsal=None):
+        self.arm, self.hand = ARM, HAND
+        self.size = 43
+        self.simulated_hand = None
+        if rehearsal is not None:
+            require(mode == "sim", "Reduced layouts are simulation only")
+            from one_arm import Rehearsal
+
+            require(type(rehearsal) is Rehearsal, "Unknown simulated configuration")
+            self.simulated_hand = rehearsal.side
+            self.size -= len(rehearsal.removed)
+            self.arm, self.hand = (
+                tuple(n.replace("left_", rehearsal.side + "_") for n in group)
+                for group in (ARM, HAND)
+            )
+        self.active = self.arm + self.hand
         self.epoch = secrets.token_hex(16)
         self.mode = mode
         self.used = set()
@@ -104,6 +119,12 @@ class Receiver:
         self.fault = None
         self.indices = list(map(int, model.get_joint_group_indices("upper_body")))
         self.names = [model.joint_names[i] for i in self.indices]
+        if rehearsal is not None:
+            require(
+                len(self.names) == self.size - 15
+                and set(self.names) == (set(PARK) | set(self.hand)) - rehearsal.removed,
+                "Unexpected reduced joint layout",
+            )
         self.limits = [
             (float(model.lower_joint_limits[i]), float(model.upper_joint_limits[i]))
             for i in self.indices
@@ -167,7 +188,7 @@ class Receiver:
                 and policy.lower_body_policy.use_policy_action,
                 "Controller not ready",
             )
-            require(valid(obs["q"], 43) and valid(obs["dq"], 43), "Bad robot state")
+            require(valid(obs["q"], self.size) and valid(obs["dq"], self.size), "Bad robot state")
             quat = obs["floating_base_pose"][3:]
             require(
                 valid(quat, 4)
@@ -200,6 +221,8 @@ class Receiver:
                 require(max(abs(x) for x in policy.lower_body_policy.cmd) < 0.001, "Already moving")
                 require(p["task"] in TASKS, "Unknown task")
                 self.kind = p["task"]
+                if self.size != 43:
+                    require(self.kind in ("check", "live"), "Stationary rehearsal only")
                 require(self.kind == "check" or self.proof, "Run the zero heartbeat check first")
                 self.run = token
                 self.used.add(token)
@@ -218,9 +241,9 @@ class Receiver:
                         all(
                             abs(v - PARK.get(name, 0.0)) < 0.008
                             for name, v in zip(self.names, self.base)
-                            if name not in ACTIVE
+                            if name not in self.active
                         ),
-                        "Right arm must remain parked and open",
+                        "Inactive joints must remain parked and open",
                     )
                 if self.kind in LEGS:
                     require(
@@ -267,9 +290,16 @@ class Receiver:
             if self.kind in LEGS:
                 goal["navigate_cmd"] = self.route.sample(p, quat, finish)
             if self.kind in ("pick", "dry", "park", "unpark", "live"):
-                require(env.with_hands, "Both hands required")
+                if self.simulated_hand:
+                    require(
+                        self.mode == "sim"
+                        and getattr(env, "simulated_hand", None) == self.simulated_hand,
+                        "Wrong simulated hand",
+                    )
+                else:
+                    require(env.with_hands, "Both hands required")
                 upper = p["upper"]
-                require(valid(upper, 28), "Invalid upper body target")
+                require(valid(upper, self.size - 15), "Invalid upper body target")
                 parking = self.kind in ("park", "unpark")
                 if parking:
                     t = p["stamp"] - self.begin_stamp
@@ -283,22 +313,23 @@ class Receiver:
                     lo, hi = self.limits[i]
                     require(lo <= value <= hi, "Joint limit")
                     require(
-                        name in (PARK if parking else ACTIVE) or abs(value - self.base[i]) < 1e-6,
+                        name in (PARK if parking else self.active)
+                        or abs(value - self.base[i]) < 1e-6,
                         "Unexpected joint",
                     )
                     if self.kind == "live":
-                        # One short, stationary left-arm OR finger segment.
+                        # One short, stationary arm OR finger segment.
                         require(
-                            abs(value - self.base[i]) <= (1.5 if name in HAND else 0.98),
+                            abs(value - self.base[i]) <= (1.5 if name in self.hand else 0.98),
                             "Excessive live segment",
                         )
-                        if name in ACTIVE and abs(value - self.base[i]) > 1e-6:
-                            family = "fingers" if name in HAND else "arm"
+                        if name in self.active and abs(value - self.base[i]) > 1e-6:
+                            family = "fingers" if name in self.hand else "arm"
                             require(
                                 self.live_family in (None, family), "Cannot mix grasp and reach"
                             )
                             self.live_family = family
-                    rate = 0.8 if name in HAND else 0.45
+                    rate = 0.8 if name in self.hand else 0.45
                     require(
                         abs(value - self.previous[i]) <= rate * elapsed + 0.012, "Joint target step"
                     )

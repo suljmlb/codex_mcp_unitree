@@ -116,7 +116,9 @@ def storage_status():
                 if not driver or "io.containerd.snapshotter" in driver:
                     report("Possible containerd image store", "/var/lib/containerd")
                     print("  Ask the lab to confirm the actual image disk. It may be elsewhere.")
-    print("  Budget about 50 GB for a fresh controller setup. CPU alternative: sh monday.sh --native. Observation: sh monday.sh --lite")
+    print(
+        "  Budget about 50 GB for a fresh controller setup. CPU alternative: sh monday.sh --native. Observation: sh monday.sh --lite"
+    )
 
 
 def status():
@@ -169,7 +171,7 @@ def check_kit(root):
         SONIC_GEAR.md gait.py gait_run.py gait_sim.py gait_monitor.py gait_report.py gait.html
         LIVE_CODEX.md mcp-linux.json mcp_stdio.py mcp_agent.py mcp_runtime.py mcp_link.py
         frames/02-left.jpg live_channel.py live_launcher.py live_motion.py live_control.py
-        live_sim.py episode_log.py episode.html
+        live_sim.py episode_log.py episode.html one_arm.py ONE_ARM.md
     """
     required_files = [root / name for name in files.split()]
     required_files.append(system0)
@@ -405,6 +407,19 @@ def wired():
     return found
 
 
+def physical_setup():
+    print("Both arms must be installed and fully functional, even for walking.")
+    print("If either arm is unavailable or uncertain, cancel. Use Lite or native simulation m → 7.")
+    print(
+        "Body requires lab approval of the exact 29-joint configuration. Dex3 also requires both hands."
+    )
+    setup = input(
+        "With both arms verified, choose body (walking only) or dex3 (both hands). Enter cancels > "
+    ).strip()
+    check(setup in ("body", "dex3"), "Cancelled. No physical single-arm mode.")
+    return setup
+
+
 def real_args(tree, image):
     check(sys.stdin.isatty() and sys.stdout.isatty(), "Use a local interactive terminal")
     print(
@@ -429,8 +444,7 @@ def real_args(tree, image):
         print("  ", name, ip)
     interface = input("Exact wired adapter for the secured G1, or Enter to cancel > ").strip()
     check(interface in links, "Cancelled or invalid interface")
-    setup = input("Type body for hands disabled or dex3 for both hands > ").strip()
-    check(setup in ("body", "dex3"), "Cancelled")
+    setup = physical_setup()
     print(
         "First, a six-second read-only body and second IMU check"
         + (" with both hands" if setup == "dex3" else "")

@@ -70,7 +70,9 @@ class Tape:
 
 
 class Episode:
-    def __init__(self, folder, mode):
+    def __init__(self, folder, mode, rehearsal=None):
+        check(rehearsal is None or mode == "sim", "Reduced layout must be simulated")
+        self.rehearsal = rehearsal
         self.folder = Path(folder)
         self.mode = mode
         self.start = time.time()
@@ -86,6 +88,7 @@ class Episode:
         meta = dict(
             id=self.folder.name,
             mode=self.mode,
+            rehearsal=self.rehearsal,
             started=self.start,
             active=self.active,
             status=self.status,
@@ -131,6 +134,7 @@ class Episode:
         return dict(
             run=self.folder.name,
             mode=self.mode,
+            rehearsal=self.rehearsal,
             events=events,
             started=self.start,
             active=self.active,
@@ -159,5 +163,6 @@ if __name__ == "__main__":
     # Rebuild an interrupted recording offline. Never open the live transport.
     episode = object.__new__(Episode)
     episode.folder, episode.mode, episode.start = folder, meta["mode"], meta["started"]
+    episode.rehearsal = meta.get("rehearsal")
     episode.tape = Tape(folder)
     episode.finish("Interrupted / outcome unverified" if meta["active"] else meta["status"])

@@ -43,10 +43,12 @@ class Rig:
                 get_joint_group_indices=lambda _: self.upper,
             ),
             "sim",
+            rehearsal=arena.rehearsal,
         )
         self.epoch = self.receiver.epoch
         self.env = SimpleNamespace(
-            with_hands=True,
+            with_hands=self.with_hands,
+            simulated_hand=arena.side if arena.rehearsal else None,
             get_joint_safety_status=lambda: True,
             safety_monitor=SimpleNamespace(startup_complete=True),
         )

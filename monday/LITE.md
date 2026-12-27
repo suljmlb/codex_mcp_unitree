@@ -12,6 +12,10 @@ sh monday.sh --lite
 
 Use **2**, then **Enter**, **9** to try the bundled camera replay and save a test image. **x** closes the feed. Keep practice separate from physical results. No login or internet is needed for saved data or observer scorecards. On a shared computer use a trusted account. Only record or share images with lab permission.
 
+## When either arm is unavailable
+
+Stay with observation or recorded images. Use **v** only for an existing pair from the same attempt with a stable camera and a visible tabletop reference. Do not request movement for this check. Record **uncertain** if the view is blocked or the reference moves. Look for a hand rising while the can stays behind, a possible false claim of progress. A matching pair cannot establish a sustained grasp or successful placement. Keep lab-operated and practice records distinct from live Codex control.
+
 ## What can still be measured
 
 Keep the G1 stationary and secured under the lab operator's supervision for camera tests. Use head RGB only. Move objects only after the operator has secured the workspace. Keep other people and sensitive material out of the frame.
@@ -22,6 +26,7 @@ Keep the G1 stationary and secured under the lab operator's supervision for came
 | **3 → 3** | Capture five labeled views locally. Keep the green sheet visible and put the red can right, left, absent, left, right in the image. | Five JPEGs and ground truth. No upload. Use **3** again to score the saved set later. |
 | **3 → 1** or **3 → 2** | Compare Codex with a local red/green color baseline on those same views. If prompted, choose the saved set first. | First-answer accuracy, false positives with the can absent, uncertainty and latency. Local color needs installed OpenCV and NumPy. |
 | **4** | Inspect one current frame or a lab-provided head JPEG. | Codex or local color classification and response time. No gesture proposal is produced. |
+| **v** | Review two distinct head JPEGs in time order from an approved, completed recording. Choose practice or lab, then the arm used from the robot’s perspective. Record whether the can rose with the hand, stayed behind or was unclear. | **s** saves locally without a model. With separate permission, **c** sends the two images to Codex with the question. The observer label stays local. Use **6** separately for the outcome of lab-operated transfers. |
 | **p** | Test the visual placement decision with a fresh frame or a head JPEG. Try a can fully on green, across an edge, off the sheet and absent. Enter the true state before sending the photo. | The label stays local. Codex sees only the photo and question. Inspect the cue, accuracy, uncertainty and latency. A still image cannot verify lift, contact or stability. |
 | **5** | Score an already completed 180° turn, 360° turn, sideways shuttle or circle under the lab's own controls. | Record the actual controller, completion, stable stop and intervention. Optional measured values are separate. |
 | **6** | Score a lab-operated can transfer. | Observed lift, upright release on paper, three seconds stable with the hand clear, drops and assistance. |

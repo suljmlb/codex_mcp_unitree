@@ -11,6 +11,7 @@ import time
 from contextlib import contextmanager
 
 from mcp_link import SOURCES, encode, handle
+from one_arm import Rehearsal
 from vision import MAX_BYTES, atomic, check, jpeg
 
 READY = "episode-ready.json"
@@ -28,11 +29,18 @@ def offer(bridge, mode, session=None):
     check(
         info["source"] in SOURCES if mode == "real" else info["source"] == "virtual", "Wrong camera"
     )
+    if "rehearsal" in info:
+        layout = info["rehearsal"]
+        check(
+            mode == "sim" and type(layout) is dict and set(layout) == {"side", "missing"},
+            "Invalid simulation configuration",
+        )
+        Rehearsal(**layout)
     return info
 
 
 @contextmanager
-def invitation(bridge, mode, session, source):
+def invitation(bridge, mode, session, source, *, rehearsal=None):
     bridge.mkdir(parents=True, exist_ok=True)
     info = dict(
         run=secrets.token_hex(16),
@@ -42,6 +50,12 @@ def invitation(bridge, mode, session, source):
         session=session,
         start=time.monotonic(),
     )
+    if rehearsal is not None:
+        check(
+            mode == "sim" and source == "virtual" and type(rehearsal) is Rehearsal,
+            "Single-arm rehearsals require virtual simulation",
+        )
+        info["rehearsal"] = rehearsal.record()
     path = bridge / (info["ticket"] + ".sock")
     ready = bridge / READY
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
@@ -66,6 +80,7 @@ class Client:
             "Invitation mismatch",
         )
         self.source, self.mode = source, mode
+        self.side = self.info.get("rehearsal", {}).get("side", "left")
         self.path = (
             ticket + ".sock" if bridge.samefile(os.getcwd()) else str(bridge / (ticket + ".sock"))
         )
@@ -79,11 +94,12 @@ class Client:
                 asyncio.open_unix_connection(self.path), 3
             )
         self.seq += 1
-        self.writer.write(
-            encode(
-                dict(ticket=self.info["ticket"], id=request_id, seq=self.seq, tool=name, args=args)
-            )
+        request = dict(
+            ticket=self.info["ticket"], id=request_id, seq=self.seq, tool=name, args=args
         )
+        if "rehearsal" in self.info:
+            request["rehearsal"] = self.info["rehearsal"]
+        self.writer.write(encode(request))
         await self.writer.drain()
         meta = json.loads(await self.reader.readline())
         check(meta["id"] == request_id and meta["seq"] == self.seq, "Mismatched receipt")
@@ -129,6 +145,10 @@ class Peer:
             check(part and len(raw) + len(part) < 4096, "Disconnected or oversized request")
             raw.extend(part)
         item = json.loads(raw)
+        if "rehearsal" in self.info:
+            check(
+                item.pop("rehearsal", None) == self.info["rehearsal"], "Simulation layout changed"
+            )
         check(
             set(item) == {"ticket", "id", "seq", "tool", "args"}
             and item["ticket"] == self.info["ticket"],

@@ -1,5 +1,7 @@
 # SONIC-Gear only · System 0 locomotion
 
+**If either arm is unavailable, skip all physical controller startup, including walking.** If only a Dex3 hand is unavailable, skip physical manipulation. See [the single-arm guide](ONE_ARM.md) for native simulation **m → 7** on either side and **Lite → v** for a separate review of two saved head photos. Use the updated kit containing those options.
+
 **Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).
 
 **Menu b.** How accurately does the G1 follow a course, maintain balance and come to rest? A trained operator selects a fixed course. The local controller uses NVIDIA Decoupled WBC (`gear_wbc`, the pinned Balance and Walk models). No Codex participant, cloud request, visual steering, target marker, table or Dex3 hands are needed.

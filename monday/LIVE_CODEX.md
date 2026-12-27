@@ -1,5 +1,7 @@
 # Live Codex · stationary head RGB pick-and-place
 
+**If either arm is unavailable, skip all physical controller startup, including walking.** If only a Dex3 hand is unavailable, skip physical manipulation. See [the single-arm guide](ONE_ARM.md) for native simulation **m → 7** on either side and **Lite → v** for a separate review of two saved head photos. Use the updated kit containing those options.
+
 **Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).
 
 **Menu m.** Can one live Codex session find an empty red Coca-Cola can, lift it and place it upright on a green A4 sheet while the G1 stays in place? The challenge is to see the effect of each move and decide what to do next.

@@ -1,5 +1,7 @@
 # Linux Codex handoff · Unitree G1 · Monday 28 December 2026
 
+**If either arm is unavailable, skip all physical controller startup, including walking.** If only a Dex3 hand is unavailable, skip physical manipulation. See `ONE_ARM.md` beside `laptop.py` for native simulation **m → 7** on either side and **Lite → v** for a separate review of two saved head photos. Use the updated kit containing those options.
+
 You are the engineering agent helping the operator at a rare lab session. First find the working copy in use, inventory the laptop without connecting to the robot, and give the team a short readiness report. Then help them get the strongest independently measurable result the available equipment supports. Keep the camera session open between trials. Save partial results if a later stage is blocked.
 
 **Repository** — [suljmlb/codex_mcp_unitree on physical_benchmark](https://github.com/suljmlb/codex_mcp_unitree/tree/physical_benchmark). This document can travel by itself. If it is all you have, clone the branch below. No transfer drive is expected. Stay in one writable local checkout. Do not start a second session on the same robot.

@@ -58,8 +58,11 @@ def arena(
     mount=(0.0576235, 0.01753, 0.41987),
     pitch=0.8307767239493009,
     fov=42.0,
+    rehearsal=None,
 ):
     root = ET.parse(vendor / MODEL).getroot()
+    if rehearsal:
+        rehearsal.trim(root, vendor / MODEL)
     room = root.find("worldbody")
     root.find("compiler").set("meshdir", str((vendor / MODEL).resolve().parent / "meshes"))
     finger = root.find("default/default[@class='finger_motor']/joint")
@@ -155,7 +158,7 @@ def arena(
         )
     model = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
     check(
-        model.nu == 43
+        model.nu == (43 - len(rehearsal.removed) if rehearsal else 43)
         and model.ncam == 1
         and model.neq == model.nmocap == model.opt.disableflags == 0
         and model.opt.gravity[2] == -9.81
@@ -166,21 +169,25 @@ def arena(
     return model
 
 
-def driver(model):
-    indices = [model.joint(n).id for n in NAMES]
+def driver(model, rehearsal=None):
+    names = tuple(n for n in NAMES if not rehearsal or n not in rehearsal.removed)
+    indices = [model.joint(n).id for n in names]
     lo, hi = model.jnt_range[indices].T.copy()
-    lo[NAMES.index("left_shoulder_roll_joint")] = 0.19
-    hi[NAMES.index("right_shoulder_roll_joint")] = -0.19
+    if "left_shoulder_roll_joint" in names:
+        lo[names.index("left_shoulder_roll_joint")] = 0.19
+    if "right_shoulder_roll_joint" in names:
+        hi[names.index("right_shoulder_roll_joint")] = -0.19
     return SimpleNamespace(
-        names=NAMES,
-        upper_names=NAMES[15:],
-        upper=list(range(15, 43)),
+        rehearsal=rehearsal,
+        names=names,
+        upper_names=names[15:],
+        upper=list(range(15, len(names))),
         lo=lo,
         hi=hi,
         epoch="virtual-wbc",
         session="virtual-head",
         mode="sim",
-        with_hands=True,
+        with_hands=rehearsal is None,
     )
 
 
@@ -190,19 +197,24 @@ class Arena:
         self.vendor = Path(vendor)
         m = self.m = arena(self.vendor, bench, pick, **kwargs)
         d = self.d = mj.MjData(m)
-        self.driver = driver(m)
+        self.rehearsal = kwargs.get("rehearsal")
+        self.driver = driver(m, self.rehearsal)
+        self.side = self.rehearsal.side if self.rehearsal else "left"
+        names = self.driver.names
+        self.full_indices = np.array([NAMES.index(n) for n in names])
+        self.kp, self.kd = KP[self.full_indices], KD[self.full_indices]
         if os.getenv("G1_NATIVE_TREE"):
             from native_engine import PhysicsPolicy
 
             self.gear = PhysicsPolicy(self)
         else:
             self.gear = S0.SonicGear(self.vendor / POLICY)
-        ids = np.array([m.joint(n).id for n in NAMES])
+        ids = np.array([m.joint(n).id for n in names])
         self.q = m.jnt_qposadr[ids]
         self.v = m.jnt_dofadr[ids]
-        self.act = np.array([m.actuator(n[:-6]).id for n in NAMES])
+        self.act = np.array([m.actuator(n[:-6]).id for n in names])
         check(np.array_equal(m.actuator_trnid[self.act, 0], ids), "Motor layout mismatch")
-        self.ctrl = np.r_[S0.REST, [PARK.get(n, 0.0) for n in NAMES[15:]]]
+        self.ctrl = np.r_[S0.REST, [PARK.get(n, 0.0) for n in names[15:]]]
         if initial is not None:
             self.ctrl[15:] = initial
         d.qpos[self.q] = self.ctrl
@@ -212,7 +224,7 @@ class Arena:
         self.pelvis = d.body("pelvis")
         self.clock = SimpleNamespace(monotonic=lambda: 9.0)
         self.interp = real_interpolation(self.vendor, self.clock, self.ctrl[15:])
-        self.effort = np.zeros(43)
+        self.effort = np.zeros(len(names))
         for _ in range(160):
             self.advance()
         self.origin = feet(d)
@@ -232,6 +244,18 @@ class Arena:
             floating_base_pose=self.d.qpos[:7].copy(),
         )
 
+    def policy_inputs(self):
+        # Only the fixed-width ONNX input has nominal slots for absent joints.
+        # The plant, actuator commands, guards and records use actual simulated joints.
+        q = self.d.qpos[self.q]
+        dq = self.d.qvel[self.v]
+        if not self.rehearsal:
+            return q, dq
+        full = np.array([PARK.get(n, 0.0) for n in NAMES])
+        velocity = np.zeros(43)
+        full[self.full_indices], velocity[self.full_indices] = q, dq
+        return full, velocity
+
     def advance(self, upper=None, *, navigation=None):
         d = self.d
         if upper is not None:
@@ -245,9 +269,10 @@ class Arena:
                 )
             )
             self.ctrl[15:] = self.interp.get_action(t)["target_upper_body_pose"]
+        q, dq = self.policy_inputs()
         self.ctrl[:15] = self.gear.act(
-            d.qpos[self.q[:29]],
-            d.qvel[self.v[:29]],
+            q[:29],
+            dq[:29],
             d.qvel[3:6],
             self.pelvis.xmat[6:9],
             [0.0, 0.0, 0.0] if navigation is None else navigation,
@@ -258,7 +283,7 @@ class Arena:
     def integrate(self):
         m, d = self.m, self.d
         for _ in range(10):
-            self.effort = KP * (self.ctrl - d.qpos[self.q]) - KD * d.qvel[self.v]
+            self.effort = self.kp * (self.ctrl - d.qpos[self.q]) - self.kd * d.qvel[self.v]
             d.ctrl[self.act] = self.effort
             mj.mj_step(m, d)
         check(
@@ -271,6 +296,7 @@ class Arena:
         return renderer.render()[:, :, ::-1].copy()
 
     def path(self, profile):
+        check(not self.rehearsal, "Reduced model is live simulation only")
         return Transfer(
             self.driver,
             dict(profile, epoch=self.driver.epoch, camera=self.driver.session),
@@ -296,15 +322,15 @@ class Arena:
                 pressure += abs(f[0])
             elif "can" in names:
                 part = next(iter(names - {"can"}))
-                if part == "left_wrist_yaw_link" and any(
+                if part == self.side + "_wrist_yaw_link" and any(
                     self.m.geom_type[j] == mj.mjtGeom.mjGEOM_MESH
-                    and self.m.mesh(self.m.geom_dataid[j]).name == "left_hand_palm_link"
+                    and self.m.mesh(self.m.geom_dataid[j]).name == self.side + "_hand_palm_link"
                     for j in con.geom
                 ):
                     f = np.zeros(6)
                     mj.mj_contactForce(self.m, self.d, i, f)
                     palm += abs(float(f[0]))
-                elif part.startswith("left_hand_"):
+                elif part.startswith(self.side + "_hand_"):
                     digits.add(part.split("_")[2])
                 else:
                     other.add(part)

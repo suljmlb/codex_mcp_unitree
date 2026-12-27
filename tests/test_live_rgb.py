@@ -11,6 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -25,10 +26,12 @@ def data(result):
     return json.loads(result.content[0].text)
 
 
-async def test_stdio_episode(monkeypatch):
+@pytest.mark.parametrize("layout", [None, ("right", "arm"), ("left", "hand")])
+async def test_stdio_episode(monkeypatch, layout):
     monkeypatch.syspath_prepend(str(KIT))
     import live_channel
     import vision
+    from one_arm import Rehearsal
 
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         root = Path(tmp)
@@ -38,7 +41,11 @@ async def test_stdio_episode(monkeypatch):
         bridge = root / "runs/virtual"
         feed = vision.Feed("virtual", bridge)
         frames = [f.read_bytes() for f in sorted((KIT / "frames").glob("*.jpg"))[:2]]
-        with live_channel.invitation(bridge, "sim", feed.session, "virtual") as (server, info):
+        spec = Rehearsal(*layout) if layout else None
+        with live_channel.invitation(bridge, "sim", feed.session, "virtual", rehearsal=spec) as (
+            server,
+            info,
+        ):
             folder = root / "runs/episodes" / info["run"]
             folder.mkdir(parents=True)
             params = StdioServerParameters(
@@ -95,6 +102,8 @@ async def test_stdio_episode(monkeypatch):
                 assert (await client.call_tool("observe", {})).isError
                 task = data(await client.call_tool("get_task", {}))
                 assert task["mode"] == "sim" and task["source"] == "virtual"
+                assert task["hand"] == (spec.side if spec else "left")
+                assert "missing" not in task and "rehearsal" not in task
                 worker = asyncio.create_task(asyncio.to_thread(reply))
                 seen = await client.call_tool("observe", {})
                 assert base64.b64decode(seen.content[-1].data) == frames[0]
@@ -104,6 +113,7 @@ async def test_stdio_episode(monkeypatch):
                 for values in ([0, 0, 0], [1, 8, 0], [False, 1, 0], [0, 1.1, 0]):
                     args = dict(choice, **dict(zip(["left", "forward", "up"], values, strict=True)))
                     assert (await client.call_tool("nudge", args)).isError
+                assert (await client.call_tool("present", dict(choice, side="right"))).isError
                 moved = await client.call_tool("present", choice)
                 assert base64.b64decode(moved.content[-1].data) == frames[1]
                 assert data(moved)["action"]["status"] == "completed"

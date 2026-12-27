@@ -35,6 +35,8 @@ def main():
     from vision import check
 
     check(base.parent == WORK, "Use the native launcher")
+    if mode not in ("probe", "virtual"):
+        check(len(sys.argv) == 3, "Unexpected options")
     if mode == "sim":
         from native_check import simulate
 
@@ -46,9 +48,12 @@ def main():
         probe(interface, Path(path), body_only=setup == "body", require_imu=True)
     elif mode == "virtual":
         from live_sim import serve
+        from one_arm import Rehearsal
         from vision import ROOT
 
-        serve(base / "original", ROOT / "runs")
+        options = sys.argv[3:]
+        check(len(options) in (0, 2), "Expected available side and missing part")
+        serve(base / "original", ROOT / "runs", Rehearsal(*options) if options else None)
     elif mode == "menu":
         import g1
 

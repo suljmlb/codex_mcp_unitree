@@ -1,5 +1,7 @@
 # SONIC-Gear on a Linux CPU
 
+**If either arm is unavailable, skip all physical controller startup, including walking.** If only a Dex3 hand is unavailable, skip physical manipulation. See [the single-arm guide](ONE_ARM.md) for native simulation **m → 7** on either side and **Lite → v** for a separate review of two saved head photos. Use the updated kit containing those options.
+
 **Experimental. No physical G1 has been commissioned with this build here.** The first command runs local simulations and never initializes a robot. A successful run permits further engineering checks only. A trained lab operator owns all hardware decisions. Read [TASKS.md](TASKS.md#operator-checks) first.
 
 ## First run

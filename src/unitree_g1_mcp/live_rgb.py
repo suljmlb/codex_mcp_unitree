@@ -39,6 +39,11 @@ class LiveRGB:
     def __init__(self, bridge, audit):
         self.audit = audit
         self.bridge = bridge
+        self.side = getattr(bridge, "side", "left")
+        if self.side != "left" and not (
+            self.side == "right" and bridge.mode == "sim" and bridge.source == "virtual"
+        ):
+            raise ValueError("Invalid hand for this session")
         self.episode = token()
         self.lock = asyncio.Lock()
         self.ended = self.uncertain = self.task_read = False
@@ -49,7 +54,7 @@ class LiveRGB:
             "observe": (Empty, "Look at a new head RGB frame. Supersedes the prior photo."),
             "present": (
                 Choice,
-                "Once from neutral, raise and orient the empty left hand for a side grasp.",
+                f"Once from neutral, raise and orient the empty {self.side} hand for a side grasp.",
             ),
             "nudge": (
                 Nudge,
@@ -57,7 +62,7 @@ class LiveRGB:
             ),
             "grasp": (
                 Choice,
-                "Close the left fingers once, only when the visible can is between opposing digits.",
+                f"Close the {self.side} fingers once, only when the visible can is between opposing digits.",
             ),
             "release": (Choice, "Open once when the can is visibly supported on the destination."),
             "finish": (
@@ -80,6 +85,7 @@ class LiveRGB:
                     task="Pick up the upright red beverage can and place it upright on the green paper. Keep the feet still.",
                     source=self.bridge.source,
                     mode=self.bridge.mode,
+                    hand=self.side,
                     constraints="Use only head RGB. No object coordinates, depth, known table layout or scripted trajectory are provided. "
                     "The hand starts open in a fixed neutral pose. Present it before nudging. "
                     "Positive forward is away from the robot, positive left is the robot's left, positive up raises the hand. Negative values reverse these. "

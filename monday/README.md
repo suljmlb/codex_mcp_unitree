@@ -1,5 +1,7 @@
 # G1 on Monday, 28 December
 
+**If either arm or Dex3 hand is unavailable**, start with [the single-arm guide](ONE_ARM.md). Use **m → 7** for native simulation or **Lite → v** to review a saved image pair. Never start the physical controller with an unavailable arm.
+
 **Choose [live Codex over MCP](LIVE_CODEX.md) or [SONIC-Gear only](SONIC_GEAR.md).** Read [TASKS.md](TASKS.md) with the operator before hardware. The Linux engineering agent should read `HANDOFF.md` at the top of the downloaded project.
 
 **Without Docker**, use [the native CPU guide](NATIVE.md). Run `sh monday.sh --native` for setup and isolated tests. Open `sh monday.sh --native menu`. **L** signs in directly. The numbered **L** instructions below apply only to Docker. For physical tests use the [native operator procedure](NATIVE.md#physical-operator-only) alongside [the shared checks](TASKS.md#operator-checks).

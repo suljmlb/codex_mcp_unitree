@@ -86,7 +86,7 @@ def run(python, feed, info, worker=None, browser=True):
     check(cli, "Sign in with L then 2")
     folder = ROOT / "runs/episodes" / info["run"]
     folder.mkdir(parents=True, exist_ok=False, mode=0o700)
-    ep = Episode(folder, info["mode"])
+    ep = Episode(folder, info["mode"], info.get("rehearsal"))
     print("Recording •", folder, flush=True)
     status = "Interrupted. Verify the outcome with the operator."
     server = None
@@ -143,7 +143,15 @@ def run(python, feed, info, worker=None, browser=True):
             threading.Thread(target=retire, daemon=True).start()
 
 
-def start(python, feed, simulation):
+def start(python, feed, simulation, rehearsal=None):
+    if rehearsal is not None:
+        from one_arm import Rehearsal
+
+        check(
+            simulation and os.getenv("G1_NATIVE_TREE") and type(rehearsal) is Rehearsal,
+            "Reduced layouts require native simulation",
+        )
+        print("Simulation only •", rehearsal.label)
     if not simulation:
         check(feed and feed.source in SOURCES, "Open the live head camera first")
         feed.capture()
@@ -169,6 +177,8 @@ def start(python, feed, simulation):
         from native import command
 
         args = command(sys.executable, Path(native), "virtual")
+        if rehearsal:
+            args.extend([rehearsal.side, rehearsal.missing])
     else:
         tree, image = laptop.prepared()
         args = laptop.docker(tree, image, "virtual", ["/kit/live_sim.py"])
@@ -187,6 +197,10 @@ def start(python, feed, simulation):
                 if (bridge / READY).exists():
                     info = offer(bridge, "sim")
                     if info["start"] >= started:
+                        check(
+                            info.get("rehearsal") == (rehearsal.record() if rehearsal else None),
+                            "Wrong simulation layout",
+                        )
                         break
                 time.sleep(0.1)
             dummy = SimpleNamespace(source="virtual", session=info["session"], error=None)

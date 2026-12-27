@@ -102,6 +102,8 @@ class Virtual:
         )
         return dict(
             simulation=True,
+            rehearsal=s.rehearsal.record() if s.rehearsal else None,
+            motor_count=s.m.nu,
             peak_lift_mm=round(1000 * self.peak, 2),
             max_tilt_deg=round(self.tilt, 2),
             min_digits_when_raised=self.minimum_digits if self.contacts else None,
@@ -134,7 +136,7 @@ class Virtual:
             save(self.folder / "score.json", self.score())
 
 
-def serve(vendor, root):
+def serve(vendor, root, rehearsal=None):
     # Scene generation only. Do not pass these values to either the model or IK.
     rng = secrets.SystemRandom()
     reverse = rng.choice((True, False))
@@ -148,12 +150,15 @@ def serve(vendor, root):
         height=0.122,
     )
     can = [rng.randint(318, 363) / 1000, can_y / 1000]
-    arena = Arena(vendor, bench, can)
+    if rehearsal:
+        bench["page"][1] *= rehearsal.sign
+        can[1] *= rehearsal.sign
+    arena = Arena(vendor, bench, can, rehearsal=rehearsal)
     bridge = root / "virtual"
     feed = Feed("virtual", bridge)
     with (
         mj.Renderer(arena.m, 450, 800) as renderer,
-        invitation(bridge, "sim", feed.session, "virtual") as (server, info),
+        invitation(bridge, "sim", feed.session, "virtual", rehearsal=rehearsal) as (server, info),
     ):
         folder = root / "episodes" / info["run"]
         while True:
@@ -174,7 +179,10 @@ def serve(vendor, root):
                 )
                 raise
             finally:
-                save(folder / "world.json", dict(bench=bench, can=can))
+                save(
+                    folder / "world.json",
+                    dict(bench=bench, can=can, rehearsal=info.get("rehearsal")),
+                )
 
 
 if __name__ == "__main__":

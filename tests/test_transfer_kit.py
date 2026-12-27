@@ -28,7 +28,7 @@ def test_standalone_lab_copy(tmp_path):
         assert all("runs" not in Path(name).parts for name in archive.namelist())
         for path in ("AGENTS.md", "HANDOFF.md"):
             assert archive.read(f"G1-Monday/{path}") == (ROOT / path).read_bytes()
-        for path in ("LIVE_CODEX.md", "SONIC_GEAR.md", "TASKS.md"):
+        for path in ("LIVE_CODEX.md", "SONIC_GEAR.md", "TASKS.md", "ONE_ARM.md", "one_arm.py"):
             assert archive.read(f"G1-Monday/{path}") == (ROOT / "monday" / path).read_bytes()
     for source in (ROOT / "monday", kit):
         result = check_files(source)

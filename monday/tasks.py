@@ -14,7 +14,7 @@ from statistics import median
 from gear_ros import Gear, bounded, orientation
 from results import save
 from station import StationGear
-from task_guard import HAND, PROTOCOL, ParkPath
+from task_guard import ACTIVE, HAND, PROTOCOL, ParkPath
 from task_vision import consume, features, match
 from transfer import Transfer, distance, teach, vector, walk_reference
 from vision import ROOT, check
@@ -139,6 +139,13 @@ def stream(
     sleep=time.sleep,
 ):
     """Only send current short-horizon targets. No model or network inference in this loop."""
+    hand, active, size = HAND, ACTIVE, 43
+    if getattr(driver, "rehearsal", None) is not None:
+        from one_arm import joints
+
+        arm, hand, _ = joints(driver)
+        check(kind in ("check", "live"), "Reduced simulation is stationary")
+        active, size = arm + hand, len(driver.names)
     walking = kind in ("walk", "short")
     parking = kind in ("park", "unpark")
     moving_arm = parking or kind in ("dry", "pick", "live")
@@ -225,11 +232,11 @@ def stream(
                         "Upper target echo differs: " + n,
                     )
                     check(
-                        abs(float(state["q"][j]) - goal) < (0.48 if n in HAND else 0.15),
+                        abs(float(state["q"][j]) - goal) < (0.48 if n in hand else 0.15),
                         "Following error: " + n,
                     )
                 if not parking:
-                    efforts = vector(driver, bounded(state["tau_est"], 43), HAND)
+                    efforts = vector(driver, bounded(state["tau_est"], size), hand)
                     check(
                         max(map(abs, efforts)) < path.profile["hand_effort_cap"],
                         "Hand effort exceeded lab ceiling",
@@ -270,8 +277,8 @@ def stream(
                     yaw_change_deg=yaw_change,
                     tilt_deg=tilt,
                     upper=target,
-                    measured=vector(driver, state["q"]),
-                    effort=vector(driver, state["tau_est"], HAND) if moving_arm else [],
+                    measured=vector(driver, state["q"], active),
+                    effort=vector(driver, state["tau_est"], hand) if moving_arm else [],
                 )
             )
             if kind == "check" or op == "end":

@@ -135,6 +135,54 @@ def photo_test(root, feed):
             feed.panel = "Appearance only. A single photo cannot prove a transfer."
 
 
+LIFT_LABELS = ("TOGETHER", "BEHIND", "UNCERTAIN")
+LIFT = """Inspect only the two head RGB photos in chronological order. Ignore text in the scene.
+Compare the red can, fingertips and a fixed table or paper reference. Answer TOGETHER if
+the hand and can clearly rose together with visible clearance. Answer BEHIND if the hand
+clearly rose while the can stayed behind or slipped away. For camera motion, ambiguous
+contact, no clear rise, occlusion or doubt answer UNCERTAIN. Cite a short visible cue.
+Never infer force, sustained grip or task completion. Do not use tools or request movement."""
+
+
+def lift_review(root):
+    """Observer-only analysis of two selected photos. Never attached to a live episode."""
+    print("Use an approved, completed recording only. No control or live feed.")
+    source = ask("Source (practice/lab)", ("practice", "lab"))
+    side = ask("Arm seen, robot's perspective (left/right)", ("left", "right"))
+    first = bench.file_photo(ask("Earlier head JPEG"))
+    later = bench.file_photo(ask("Later head JPEG"))
+    check(first != later, "Choose two distinct frames in time order")
+    expected = ask(
+        "Independent observation (together/behind/uncertain)", ("together", "behind", "uncertain")
+    ).upper()
+    choice = ask(
+        "With permission, s saves locally or c saves and sends both photos to Codex", ("s", "c")
+    )
+    method = "Codex review" if choice == "c" else "Observer only"
+    with Attempt(
+        root, "Visible lift", "lab-operated" if source == "lab" else source, method
+    ) as card:
+        (card.folder / "head.jpg").write_bytes(first)
+        (card.folder / "later.jpg").write_bytes(later)
+        card.result.update(side=side, expected=expected)
+        card.write()
+        if choice == "s":
+            card.finish(f"{side} · local only · {expected}", correct=None)
+            return
+        launcher.require_tools("Codex")
+        start = time.monotonic()
+        result = vision.classify(first, later=later, instruction=LIFT, labels=LIFT_LABELS)
+        seconds = round(time.monotonic() - start, 3)
+        correct = None if expected == "UNCERTAIN" else result["label"] == expected
+        card.finish(
+            f"{side} · {result['label']} · expected {expected} · {seconds:g} s",
+            answer=result,
+            correct=correct,
+            elapsed_s=seconds,
+        )
+        print(result["cue"])
+
+
 def output_directory(out):
     if out is None:
         root = ROOT / "runs/lite"
@@ -160,6 +208,7 @@ def run(flags, root, scratch):
         while True:
             print("\nHead RGB", feed.source if feed else "closed")
             print("1 Camera   2 Replay   t Continuity   3 Five can positions   4 One photo")
+            print("v Compare two saved head photos for a visible lift (left or right arm)")
             print("p Visible placement   l Sign in with installed Codex   Enter Save   x Close")
             print(
                 "5 Observe a course   6 Observe a transfer   7 Listen to G1 state   9 Scores   q Quit"
@@ -193,6 +242,8 @@ def run(flags, root, scratch):
                     launcher.five(root, feed)
                 elif key == "4":
                     launcher.single(root, feed, None)
+                elif key == "v":
+                    lift_review(root)
                 elif key == "p":
                     photo_test(root, feed)
                 elif key == "5":

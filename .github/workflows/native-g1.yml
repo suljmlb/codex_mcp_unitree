@@ -23,7 +23,7 @@ jobs:
         run: sh monday.sh --native
       - name: Check operator boundaries without hardware
         working-directory: monday
-        run: python3 -B -m unittest -q test_native
+        run: python3 -B -m unittest -q test_native test_one_arm
       - name: Locate verified build
         id: cpu
         run: |
@@ -41,6 +41,9 @@ jobs:
       - name: Verify the fixed contact dynamics fixture
         if: ${{ !cancelled() && steps.cpu.outcome == 'success' }}
         run: '"${{ steps.cpu.outputs.interpreter }}" -I -B tests/native_transfer_check.py "${{ steps.cpu.outputs.build }}" transfer'
+      - name: Test either arm with the opposite arm or hand removed
+        if: ${{ !cancelled() && steps.cpu.outcome == 'success' }}
+        run: '"${{ steps.cpu.outputs.interpreter }}" -I -B tests/native_transfer_check.py "${{ steps.cpu.outputs.build }}" one-arm'
       - name: Check the separate MCP environment on a synthetic frame
         if: ${{ !cancelled() }}
         working-directory: monday

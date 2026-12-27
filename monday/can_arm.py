@@ -7,13 +7,15 @@ encoders. Never use simulated object state for planning on a live machine.
 
 import math
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
 from gear_ros import bounded
+from one_arm import joints, rehearsal
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
-from task_guard import ACTIVE, ARM, PARK
+from task_guard import ACTIVE, PARK
 from transfer import distance
 from vision import check
 
@@ -44,11 +46,11 @@ def camera_pose(data):
     return origin, r @ np.array([[0.0, -s, c], [-1.0, 0.0, 0.0], [0.0, -c, -s]])
 
 
-def stance(model, names, state):
+def stance(model, names, state, *, size=43):
     """FK in the foot-centred frame, removing the IMU's arbitrary heading."""
     data = mj.MjData(model)
-    check(len(names) == len(set(names)) == 43 and model.nu == 43, "Need 43 named motors")
-    for name, value in zip(names, bounded(state["q"], 43)):
+    check(len(names) == len(set(names)) == model.nu == size, "Motor layout mismatch")
+    for name, value in zip(names, bounded(state["q"], model.nu)):
         data.joint(name).qpos[0] = value
     base = data.joint("floating_base_joint").qpos
     base[:3] = 0
@@ -83,52 +85,69 @@ def state_row(driver, state):
 
 def require_park(driver, state):
     action = state_row(driver, state)
+    spec = rehearsal(driver)
     check(
-        all(abs(action[k] - v) < 0.008 for k, v in PARK.items()),
+        all(
+            abs(action[k] - v) < 0.008 for k, v in PARK.items() if not spec or k not in spec.removed
+        ),
         "Return to the verified camera pose first",
     )
     hands = [driver.names.index(n) for n in driver.upper_names if "_hand_" in n]
     check(
         max(abs(float(state["action"][i])) for i in hands) < 0.008
         and max(abs(float(state["q"][i])) for i in hands) < 0.125,
-        "Both hands must be open and unloaded",
+        "All fitted hands must be open and unloaded",
     )
 
 
 class Planner:
     def __init__(self, vendor, driver, state, *, measured=True):
-        self.m = mj.MjModel.from_xml_path(str(vendor / MODEL))
-        self.d = stance(self.m, driver.names, state)
+        spec = rehearsal(driver)
+        arm, hand, self.sign = joints(driver)
+        self.wrist = spec.side + "_wrist_yaw_link" if spec else WRIST
+        self.offset = OFFSET * [1, self.sign, 1]
+        if spec:
+            check(not measured, "Reduced geometry is for interactive simulation only")
+            root = ET.parse(vendor / MODEL).getroot()
+            spec.trim(root, vendor / MODEL)
+            self.m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        else:
+            self.m = mj.MjModel.from_xml_path(str(vendor / MODEL))
+            check(self.m.nu == 43, "Need 43 named motors")
+        self.d = stance(self.m, driver.names, state, size=43 - len(spec.removed) if spec else 43)
         self.camera = camera_pose(self.d) if measured else None
-        self.q = np.array([self.m.joint(n).qposadr[0] for n in ARM])
-        self.dof = np.array([self.m.joint(n).dofadr[0] for n in ARM])
+        self.q = np.array([self.m.joint(n).qposadr[0] for n in arm])
+        self.dof = np.array([self.m.joint(n).dofadr[0] for n in arm])
         self.limits = np.array(
-            [(driver.lo[driver.names.index(n)], driver.hi[driver.names.index(n)]) for n in ARM]
+            [(driver.lo[driver.names.index(n)], driver.hi[driver.names.index(n)]) for n in arm]
         ).T
         self.driver = driver
         self.start = state_row(driver, state)
-        self.measured = [float(state["q"][driver.names.index(n)]) for n in ACTIVE]
+        self.measured = [float(state["q"][driver.names.index(n)]) for n in arm + hand]
         self.initial = self.d.qpos.copy()
 
     def inverse(self, point, rotation, prior):
         """Seven-joint IK with a small continuity cost and strict Cartesian residual."""
         model, data = self.m, self.d
-        wrist = data.body(WRIST)
+        wrist = data.body(self.wrist)
 
         def residual(angles):
             data.qpos[self.q] = angles
             mj.mj_kinematics(model, data)
             r = wrist.xmat.reshape(3, 3)
             return np.r_[
-                wrist.xpos + r @ OFFSET - point,
+                wrist.xpos + r @ self.offset - point,
                 0.14 * (r - rotation).ravel(),
                 0.003 * (angles - prior),
             ]
 
         lo, hi = self.limits
         lower = lo + 0.01
-        lower[1] = max(lower[1], 0.204)
         upper = hi - 0.01
+        if self.sign == 1:
+            lower[1] = max(lower[1], 0.204)
+        else:
+            upper[1] = min(upper[1], -0.204)
         solution = least_squares(
             residual, np.clip(prior, lower, upper), bounds=(lower, upper), gtol=1e-9, max_nfev=80
         )
@@ -137,7 +156,7 @@ class Planner:
             solution.success
             and np.linalg.norm(error[:3]) < 0.0015
             and np.linalg.norm(error[3:12]) < 0.003,
-            "No accurate left-wrist solution at this placement",
+            "No accurate wrist solution at this placement",
         )
         mj.mj_forward(model, data)
         # The shipped WBC sends positions with no arm feed-forward torque.
@@ -151,6 +170,7 @@ class Planner:
         return solution.x, target
 
     def solve(self, bench, scene, landing, fixture, effort_cap, yaw_deg=12.0, grasp_offset=0.0):
+        check(not rehearsal(self.driver), "Reduced model cannot use measured transfers")
         check(0 <= grasp_offset <= 0.020, "Excessive grasp height")
         check(5 <= yaw_deg <= 15 and 0 < effort_cap <= 1.4, "Invalid grasp setting")
         drop = np.asarray(landing)

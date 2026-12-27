@@ -298,7 +298,7 @@ class Feed:
                 print("Camera stopped.", self.error, flush=True)
 
 
-def codex_command(cli, path, instruction=PROMPT):
+def codex_command(cli, path, instruction=PROMPT, *, pair=False):
     cmd = [
         cli,
         "exec",
@@ -321,22 +321,25 @@ def codex_command(cli, path, instruction=PROMPT):
         str(path / "result.json"),
         "--image",
         str(path / "head.jpg"),
+        *(["--image", str(path / "later.jpg")] if pair else []),
         "--",
         instruction,
     ]
 
 
-def classify(data, *, instruction=PROMPT, labels=LABELS):
+def classify(data, *, instruction=PROMPT, labels=LABELS, later=None):
     cli = shutil.which("codex")
     check(cli, "Codex CLI unavailable. Saved the photo for later.")
     with tempfile.TemporaryDirectory(prefix="g1-photo-") as tmp:
         path = Path(tmp)
         (path / "head.jpg").write_bytes(jpeg(data))
+        if later is not None:
+            (path / "later.jpg").write_bytes(jpeg(later))
         schema = json.loads(json.dumps(SCHEMA))
         schema["properties"]["label"]["enum"] = list(labels)
         (path / "schema.json").write_text(json.dumps(schema))
         proc = subprocess.run(
-            codex_command(cli, path, instruction),
+            codex_command(cli, path, instruction, pair=later is not None),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,

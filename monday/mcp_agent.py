@@ -304,13 +304,24 @@ def menu(feed):
         print("  4  Measured comparison · simulated photo followed by isolated physics")
     print("  5  LIVE • one real supervised RGB session from neutral")
     print("  6  LIVE • same agent and tools in an isolated simulated scene")
-    key = bench.ask("MCP trial", tuple("1256" if native else "123456"))
+    if native:
+        print("  7  SIMULATION ONLY • one usable arm, either side")
+    key = bench.ask("MCP trial", tuple("12567" if native else "123456"))
+    layout = None
+    if key == "7":
+        from one_arm import Rehearsal
+
+        side = bench.ask("Usable arm, from the robot's perspective (left/right)", ("left", "right"))
+        missing = bench.ask(
+            "Remove the opposite arm or only its Dex3 hand (arm/hand)", ("arm", "hand")
+        )
+        layout = Rehearsal(side, missing)
     bench.clear_proposal(feed)
     python = runtime(bench.yes)
-    if key in ("5", "6"):
+    if key in ("5", "6", "7"):
         from live_launcher import start
 
-        start(python, feed, key == "6")
+        start(python, feed, key != "5", rehearsal=layout)
     elif key == "4":
         rehearsal(python)
     elif key == "1":

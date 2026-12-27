@@ -43,6 +43,7 @@ const fmt=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(Math.max(0,n)).pa
 function photo(key,file){let node=el(key);if(!file){node.hidden=true;return}if(node.getAttribute('src')!==file)node.src=file;node.hidden=false}
 function render(d,now){
  let t=now-d.started;el('elapsed').textContent=fmt(t);el('mode').textContent=(d.mode==='sim'?'SIMULATION':'REAL ROBOT')+(replay?'   /   REPLAY':d.active?'   /   LIVE':'   /   ENDED');
+ if(d.rehearsal)el('mode').textContent+='   /   '+d.rehearsal.side+' active, opposite '+d.rehearsal.missing+' absent';
  el('mode').classList.toggle('real',d.mode==='real');el('id').textContent=d.run.slice(0,10);
  el('status').textContent=stopped&&d.active?'Stop requested':d.active&&d.events.length?'Recording':d.status;
  el('stop').hidden=!!replay||!d.active;

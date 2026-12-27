@@ -70,8 +70,9 @@ class PhysicsPolicy:
     def act(self, q, dq, gyro, up, command):
         scene = self.arena
         obs = scene.state()
-        obs["q"] = obs["q"][self.order]
-        obs["dq"] = obs["dq"][self.order]
+        full_q, full_dq = scene.policy_inputs()
+        obs["q"] = full_q[self.order]
+        obs["dq"] = full_dq[self.order]
         obs["floating_base_vel"] = scene.d.qvel[:6].copy()
         self.lower.set_observation(obs)
         result = self.lower.get_action(

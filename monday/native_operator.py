@@ -117,8 +117,7 @@ def controller(base):
     print("Wired adapters", links)
     interface = input("Lab-approved wired interface > ").strip()
     check(interface in links, "Unknown wired adapter")
-    setup = input("Type body for walking only or dex3 for both hands > ").strip()
-    check(setup in ("body", "dex3"), "Cancelled")
+    setup = laptop.physical_setup()
     hands = setup == "dex3"
     config = configuration(interface, hands)
     settings = approved(config.load_wbc_yaml())
