@@ -15,6 +15,7 @@ from vision import ROOT, check
 
 HERE = Path(__file__).resolve().parent
 RUNS = ROOT / "runs/tracking-lab"
+RECORD_SECONDS = 16
 
 
 def runtime():
@@ -35,6 +36,8 @@ def worker(args):
         if k in ("HOME", "PATH", "LANG", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR")
     }
     env.update(MUJOCO_GL="egl", OPENBLAS_NUM_THREADS="1")
+    if "SONIC_DEPLOY_DIR" in os.environ:
+        env["SONIC_DEPLOY_DIR"] = os.environ["SONIC_DEPLOY_DIR"]
     return dict(args=args, env=env, stdin=subprocess.DEVNULL, cwd=HERE)
 
 
@@ -151,6 +154,8 @@ class Tracker:
                 created=time.time(),
                 revision=revision,
             )
+            if action == "simulation":
+                row.update(controller="GEAR-SONIC v1.1")
             save(folder, "result.json", row)
             self.busy = uid
             self.runs[uid] = row
@@ -166,7 +171,7 @@ class Tracker:
                     exe,
                     "-I",
                     "-B",
-                    HERE / "physics.py",
+                    HERE / "sonic_sim.py",
                     tree,
                     row["case"],
                     folder,
@@ -200,7 +205,7 @@ class Tracker:
         rows = []
         with (folder / "received.jsonl").open("w", buffering=1) as stream:
             start = time.monotonic()
-            while time.monotonic() - start < 8:
+            while time.monotonic() - start < RECORD_SECONDS:
                 s = self.fresh()
                 check(s and not self.quit.is_set(), "Body signal lost. Partial data retained.")
                 if not rows or s["tick"] != rows[-1]["tick"]:
@@ -224,5 +229,5 @@ class Tracker:
                         )
                     )
                 self.quit.wait(0.006)
-        check(len(rows) > 2 and rows[-1]["t"] >= 7.7, "Incomplete recording.")
+        check(len(rows) > 2 and rows[-1]["t"] >= RECORD_SECONDS - 0.3, "Incomplete recording.")
         write_run(folder, row["case"], rows, "passive", row["revision"], frames=0)

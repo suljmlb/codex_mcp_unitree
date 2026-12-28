@@ -1,4 +1,6 @@
 [hidden]{display:none!important}.intro{margin-bottom:24px}
+#speeds{margin:0 18px 16px;padding:11px 14px;border-radius:10px;background:#f0f0ff;font-size:14px;color:#343471}
+#mode{white-space:normal}.heading{flex-wrap:wrap}
 .wrap{width:min(1320px,94%)}main.wrap{padding-top:30px;padding-bottom:52px}
 .cameraView #idle,#placeholder{position:absolute;text-align:center;padding:20px}.cameraView img{inset:0}#angles{position:absolute;inset:0;width:100%;height:100%}
 .grid{display:grid;grid-template-columns:minmax(220px,.94fr) minmax(350px,1.95fr) minmax(270px,1.12fr);align-items:start;gap:20px}

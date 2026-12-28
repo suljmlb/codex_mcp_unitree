@@ -4,9 +4,10 @@ const names={left:'Raise left arm',right:'Raise right arm',forward:'Both arms fo
 const cases=Object.keys(names);
 const fmt=(n,d=2)=>n==null?'—':n.toFixed(d);
 const deg=n=>n==null?'—':fmt(n)+'°';
-const source=r=>r.source==='simulation'?'Simulation':'Lab recording';
+const sonic=r=>r?.controller==='GEAR-SONIC v1.1';
+const source=r=>r.source==='simulation'?(sonic(r)?'SONIC v1.1 · Sim':'Decoupled WBC · Sim'):'Lab recording';
 let state,cam,choice='left',current=null,rows=[],playing=false,runKey='',wanted='',pending=false,timer;
-const videos=()=>state.runs.filter(r=>r.status==='completed'&&r.source==='simulation');
+const videos=()=>state.runs.filter(r=>r.status==='completed'&&r.source==='simulation'&&sonic(r));
 const pick=k=>videos().find(r=>r.case===k);
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('notice').hidden=true,5500)}
 async function api(path,req){
@@ -18,11 +19,11 @@ async function api(path,req){
 function list(){
  const covered=cases.filter(pick).length;
  const real=state.runs.filter(r=>r.source==='passive'&&r.status==='completed').length;
- $('subtitle').textContent='29 joints · '+covered+' of 3 simulated · '+real+' lab recording'+(real===1?'':'s');
+ $('subtitle').textContent='GEAR-SONIC v1.1 · '+covered+' of 3 simulated · '+real+' lab recording'+(real===1?'':'s');
  $('motions').innerHTML=cases.map((k,i)=>{
   const r=pick(k);
   return '<button data-case="'+k+'" class="motion '+(choice===k?'selected':'')+'">'+
-    (r?'<img src="track/'+r.id+'/66.jpg" alt="">':'')+
+    (r?'<img src="track/'+r.id+'/'+Math.floor(r.frames/2)+'.jpg" alt="">':'')+
     '<div><span class="code">0'+(i+1)+'</span><b>'+names[k]+'</b><small>'+(r?'Arm RMSE '+deg(r.score.arm):'No simulation')+'</small></div></button>'
  }).join('');
  $('history').innerHTML=state.runs.map(r=>'<button class="run" data-id="'+r.id+'" '+(r.status==='completed'?'':'disabled')+'><b>'+names[r.case]+'</b><span>'+source(r)+'</span><small>'+new Date(r.created*1000).toLocaleString()+'</small><span class="tag '+(r.status==='completed'?'complete':r.status==='running'?'running':'failed')+'">'+(r.status==='completed'?'Review':r.status)+'</span></button>').join('')||'<p class="empty">No recordings yet.</p>';
@@ -34,7 +35,13 @@ async function choose(k,r=pick(k)){
  $('pose').hidden=$('angles').hidden=$('phase').hidden=$('placeholder').hidden=true;
  document.querySelector('.player').hidden=!r;
  $('download').hidden=!r;
- $('simulate').textContent=r?.frames?'Run simulation again':'Run simulation';
+ $('simulate').textContent='Simulate with SONIC';
+ const old=r?.frames&&!sonic(r);
+ $('timing').textContent=(r?Math.round(r.duration):16)+'-second '+(r&&!r.frames?'recording':'sequence');
+ $('sequence').textContent=old?'1 s neutral · 2 s reach · 2 s hold · 2 s return · 1 s settle':r&&!r.frames?'Measured joint data only.':'2 s neutral · 5 s reach · 2 s hold · 5 s return · 2 s settle';
+ $('scope').textContent=old?'Archived Decoupled WBC trial. New simulations use SONIC.':r&&!r.frames?'No motion commands were sent.':'20° shoulder excursion from neutral. Left and right refer to the robot’s sides.';
+ $('speeds').hidden=!sonic(r);
+ if(sonic(r))$('speeds').textContent='Peak speed · Reference '+fmt(r.reference_peak_deg_s,1)+'°/s · Simulated arm joints '+fmt(r.peak_arm_speed_deg_s,1)+'°/s ('+r.peak_joint.replaceAll('_',' ')+').'+(r.score.opposite!=null?' Opposite arm changed by up to '+deg(r.score.opposite)+'.':'')+(r.other_contact_steps||r.missing_contact_steps?' Review contact changes.':'');
  $('joint').value=r?.score.active??(k==='left'?16:k==='right'?23:15);
  $('metrics').innerHTML='';$('stamp').textContent='';$('jointScore').textContent='';$('sampleInfo').textContent='';
  if(!r){$('placeholder').hidden=false;plot();return}
@@ -58,7 +65,7 @@ function show(){
  $('angles').hidden=!!r.frames;
  if(!r.frames)drawBody(rows.find(v=>v.t>=t)||rows.at(-1),j);
  if(r.frames){
-  $('phase').textContent=t<1?'Neutral':t<3?'Reach':t<5?'Hold':t<7?'Return':'Settle';
+  $('phase').textContent=sonic(r)?(t<2?'Neutral':t<7?'Reach':t<9?'Hold':t<14?'Return':'Settle'):(t<1?'Neutral':t<3?'Reach':t<5?'Hold':t<7?'Return':'Settle');
   const idx=Math.min(r.frames-1,Math.max(0,Math.round((50*t-1)/3)));
   const path='track/'+r.id+'/'+idx+'.jpg';
   if($('pose').getAttribute('src')!==path)$('pose').src=path;
@@ -116,9 +123,8 @@ function live(){
  $('cameraAction').disabled=!!cam.busy||!['offline','ssh','replay'].includes(cam.camera);
  $('record').disabled=!s||!!state.busy||pending;$('simulate').disabled=!!state.busy||pending;
  const job=state.runs.find(r=>r.id===state.busy);
- $('record').textContent=job?.source==='passive'?'Recording '+names[job.case]+'…':'Record joints · 8 s';
- if(job?.source==='simulation')$('simulate').textContent='Simulating…'
- else $('simulate').textContent=pick(choice)?'Run simulation again':'Run simulation';
+ $('record').textContent=job?.source==='passive'?'Recording '+names[job.case]+'…':'Record joints · 16 s';
+ $('simulate').textContent=job?.source==='simulation'?'Simulating '+names[job.case]+'…':'Simulate with SONIC';
 }
 let updating=false;
 async function refresh(){
@@ -144,7 +150,7 @@ async function refresh(){
 }
 async function run(action){
  if(pending||state?.busy)return;
- if(action==='passive'&&!confirm('Record 8 seconds of body data for “'+names[choice]+'”? This only records angles and tilt. The lab operator is responsible for all motion.'))return;
+ if(action==='passive'&&!confirm('Record 16 seconds of body data for “'+names[choice]+'”? This only records angles and tilt. The lab operator is responsible for all motion.'))return;
  pending=true;live();
  try{wanted=(await api('track',{action,case:choice,permission:true})).id}
  catch(e){notice(e.message)}

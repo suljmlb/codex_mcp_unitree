@@ -14,25 +14,25 @@
 </div></header>
 <main class="wrap" id="trials">
 <div class="spread intro"><div><h1>Stationary whole-body tracking</h1>
-<p id="subtitle">29 joints · No Dex3 hands · Stationary feet</p></div>
-<button class="btn" id="simulate">Run simulation</button></div>
+<p id="subtitle">GEAR-SONIC v1.1 · 29 joints · Simulation only</p></div>
+<button class="btn main" id="simulate" disabled>Simulate with SONIC</button></div>
 <div class="grid">
 <aside><h3>Motion trials</h3><div id="motions"></div>
-<section class="panel asideInfo"><b>8-second sequence</b>
-<p>1 s neutral · 2 s reach · 2 s hold · 2 s return · 1 s settle</p>
-<p>Left and right refer to the robot’s sides. Single arms rise sideways to shoulder height.</p></section></aside>
+<section class="panel asideInfo"><b id="timing">16-second sequence</b>
+<p id="sequence">2 s neutral · 5 s reach · 2 s hold · 5 s return · 2 s settle</p>
+<p id="scope">A 20° shoulder change from neutral. Left and right are robot-relative.</p></section></aside>
 <section class="panel center">
 <div class="spread heading"><h2 id="motion">Raise left arm</h2><span id="mode" class="tag recorded">Simulation</span></div>
 <div class="viewport"><img id="pose" hidden alt="Simulation replay"><canvas id="angles" width="800" height="600" hidden aria-label="Measured angles for the 29 body joints"></canvas><div id="placeholder">Choose a motion</div><span id="phase" hidden></span></div>
 <div class="player"><button id="play" aria-label="Play or pause replay">▶</button><input id="time" type="range" min="0" max="8" step=".01" value="4" aria-label="Replay time"><span id="stamp"></span></div>
-<div id="metrics"></div></section>
+<div id="metrics"></div><div id="speeds" hidden></div></section>
 <aside class="panel live"><div class="spread"><h3>G1 head camera</h3><small id="camStatus">Offline</small></div>
 <div class="cameraView"><img id="rgb" alt="Live G1 head camera" hidden><span id="idle">Camera offline</span></div>
 <button class="btn" id="cameraAction">Connect camera</button>
 <div class="spread liveHead"><h3>Live body state</h3><small id="tilt">—</small></div>
 <div id="liveData"></div>
-<button class="btn main" id="record" disabled>Record joints · 8 s</button>
-<p class="fine">Observation only. Recording saves joint and IMU data locally. The operator controls any physical motion separately.</p>
+<button class="btn" id="record" disabled>Record joints · 16 s</button>
+<p class="fine">Read-only telemetry. Physical control is disabled. A validated controller profile for this G1 without hands is still required.</p>
 </aside>
 </div>
 <section class="panel plot"><div class="spread"><h2>Joint angles</h2><select aria-label="Joint" id="joint"></select></div>
