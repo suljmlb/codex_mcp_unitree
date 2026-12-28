@@ -1,5 +1,15 @@
 # G1 head-camera benchmark · 28 December 2026
 
+[Full-day handoff](../../docs/g1-lab-day-2026-12-28.md) ·
+[Experiment ledger and repeats](experiment-ledger.md) ·
+[GEAR-SONIC results](sonic-evidence.md) ·
+[Controller and SDK2 review](controller-review.md) ·
+[Next physical session](../../docs/sonic-preflight-research.md)
+
+The [three GEAR-SONIC arm simulations](sonic-stationary.csv) and
+[33 startup comparisons](sonic-startup.csv) have separate result files.
+The stationary reference below covers Decoupled WBC.
+
 The operator completed **10 trials in 11 attempts** on a stationary Unitree G1.
 The camera and passive telemetry came from the physical robot. The three arm
 motions and seven walking courses ran in simulation. No motor commands were

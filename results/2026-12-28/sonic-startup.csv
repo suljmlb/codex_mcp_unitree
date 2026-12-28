@@ -1,0 +1,34 @@
+source,start_pose,support,transition,ramp_s,hold_s,initial_pair_count,total_distinct_pairs,left_wrist_hip,right_wrist_hip,other_pairs,peak_joint_speed_deg_s,final_max_deviation_deg
+simulation,07:19:49 UTC,pelvis,stock,3,2,0,5,1,1,right_shoulder_yaw_link / torso_link,130.83,21.23
+simulation,07:19:49 UTC,pelvis,fixed_start,8,2,0,3,1,1,,18.86,24.27
+simulation,07:19:49 UTC,pelvis,staged,8,2,0,4,1,1,,36.69,24.08
+simulation,07:19:49 UTC,pelvis,stock,8,2,0,5,1,1,right_shoulder_yaw_link / torso_link,142.88,22.84
+simulation,07:19:49 UTC,torso_link,stock,3,2,0,4,1,1,,99.12,6.53
+simulation,07:19:49 UTC,torso_link,fixed_start,8,2,0,3,1,1,,18.22,6.53
+simulation,07:19:49 UTC,torso_link,staged,8,2,0,4,1,1,,35.67,6.53
+simulation,07:19:49 UTC,torso_link,stock,8,2,0,4,1,1,,60.21,6.54
+simulation,07:24:50 UTC,pelvis,stock,3,2,1,4,1,1,left_shoulder_yaw_link / torso_link,121.75,21.44
+simulation,07:24:50 UTC,pelvis,fixed_start,8,2,1,3,1,1,,9.46,21.31
+simulation,07:24:50 UTC,pelvis,staged,8,2,1,3,1,1,,17.86,17.93
+simulation,07:24:50 UTC,pelvis,stock,8,2,1,5,1,1,left_shoulder_yaw_link / torso_link,146.96,23.43
+simulation,07:24:50 UTC,torso_link,stock,3,2,1,3,1,1,,37.5,6.24
+simulation,07:24:50 UTC,torso_link,fixed_start,8,2,1,2,1,1,,8.95,6.24
+simulation,07:24:50 UTC,torso_link,staged,8,2,1,2,1,1,,17.55,6.23
+simulation,07:24:50 UTC,torso_link,stock,8,2,1,4,1,1,,21.09,6.24
+simulation,nominal,pelvis,stock,3,2,0,4,1,1,,129.91,27.12
+simulation,nominal,pelvis,fixed_start,8,2,0,0,0,0,,30.58,23.7
+simulation,nominal,pelvis,staged,8,2,0,0,0,0,,30.58,24.31
+simulation,nominal,pelvis,stock,8,2,0,4,1,1,,140.08,27.14
+simulation,nominal,torso_link,stock,3,2,0,0,0,0,,42.4,4.93
+simulation,nominal,torso_link,fixed_start,8,2,0,0,0,0,,30.86,5.38
+simulation,nominal,torso_link,staged,8,2,0,0,0,0,,30.86,5.38
+simulation,nominal,torso_link,stock,8,2,0,2,1,1,,43.43,5.38
+simulation,07:19:49 UTC,fixed_pelvis,stock,3,2,0,4,1,1,,122.66,22.73
+simulation,07:19:49 UTC,fixed_pelvis,fixed_start,8,2,0,4,1,1,,19.75,19.02
+simulation,07:19:49 UTC,fixed_pelvis,stock,8,2,0,5,1,1,right_shoulder_yaw_link / torso_link,119.15,17.57
+simulation,07:24:50 UTC,fixed_pelvis,stock,3,2,1,5,1,1,left_shoulder_yaw_link / torso_link,113.91,16.66
+simulation,07:24:50 UTC,fixed_pelvis,fixed_start,8,2,1,2,1,1,,9.6,16.74
+simulation,07:24:50 UTC,fixed_pelvis,stock,8,2,1,5,1,1,left_shoulder_yaw_link / torso_link,144.49,17.94
+simulation,nominal,fixed_pelvis,stock,3,2,0,4,1,1,,126.11,22.77
+simulation,nominal,fixed_pelvis,fixed_start,8,2,0,0,0,0,,30.52,17.55
+simulation,nominal,fixed_pelvis,stock,8,2,0,4,1,1,,138.2,22.83

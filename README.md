@@ -1,5 +1,9 @@
 # Unitree G1 · physical benchmarks
 
+**[Start here · G1 lab handoff for 28 December 2026](docs/g1-lab-day-2026-12-28.md)** ·
+[Research before the next GEAR-SONIC run](docs/sonic-preflight-research.md) ·
+[Private trial record template](docs/g1-trial-record-template.md)
+
 **[28 December 2026 lab results and offline reproduction](results/2026-12-28/README.md)** ·
 [11 camera attempts](results/2026-12-28/camera_attempts.csv) ·
 [Stationary simulation metrics](results/2026-12-28/stationary.json) ·
@@ -13,7 +17,7 @@ See the [earlier startup and clearance review](docs/sonic-commissioning-2026-12-
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.
 
-**Start with [SONIC-Gear on CPU](monday/NATIVE.md).** On x86-64 Linux, allow about 3 GB free. The CPU version runs the walking benchmarks and the live RGB task without Docker. It is experimental. Read the [simulation results and limitations](monday/NATIVE.md#simulation-results) before attempting hardware. No physical G1 has been validated here.
+**Start with [SONIC-Gear on CPU](monday/NATIVE.md).** On x86-64 Linux, allow about 3 GB free. The CPU version runs the walking benchmarks and the live RGB task without Docker. It is experimental. Read the [simulation results and limitations](monday/NATIVE.md#simulation-results) before attempting hardware. This Decoupled WBC build has no physical validation here. The reported walk used a separate NVIDIA deployment.
 
 **For observation only** [Download G1 Lite directly](https://raw.githubusercontent.com/suljmlb/codex_mcp_unitree/physical_benchmark/output/G1-Lite.zip) · [Backup benchmarks and USB instructions](monday/LITE.md). Extract the ZIP, open its folder and run `sh monday.sh --lite`. Python 3.9+ is enough for replay, local capture over an existing SSH camera connection and observer scores. No Docker or package installation. Lite sends no motion commands.
 

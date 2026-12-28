@@ -1,5 +1,7 @@
 # Physical G1 setup and walking report · 28 December 2026
 
+[Full-day handoff](g1-lab-day-2026-12-28.md) · [Research checklist](sonic-preflight-research.md) · [Private attempt form](g1-trial-record-template.md)
+
 **The lab operator confirmed that the G1 turned and walked.** The operator
 reported that Q and E turned the robot, initially saw no response to WASD,
 and later confirmed walking. We have no synchronized trace of the successful
