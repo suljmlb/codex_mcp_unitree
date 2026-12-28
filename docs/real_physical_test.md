@@ -124,6 +124,50 @@ across scenes. The live MCP clock check remains unresolved. No robot movement
 was requested. Local evidence is in
 `monday/runs/camera-lab/20261228T063409416987Z-ea48eb8e/`.
 
+## 2026-12-28 · Camera series completed
+
+The operator completed all ten camera trials. The first nine use the scene
+labels selected in the dashboard. The first attempt per scene is the primary
+comparison. Both methods missed an additional attempt at recognition trial 2.
+The full local history has 11 attempts including that repeat.
+
+| First attempts | OpenCV | Codex |
+| --- | ---: | ---: |
+| Can position or absence | 3/5 | 5/5 |
+| Visible placement or absence | — | 4/4 |
+
+With the robot secured and explicit site approval, we disconnected the viewer,
+set PC2's wall clock once to the NTP-synchronized Ubuntu time and reconnected.
+PC2 was 124.384 s ahead. The immediate follow-up comparison was within 8 ms.
+Continuous time sync on PC2 remains inactive. Check for drift on later visits.
+The existing freshness guard passed without modification.
+
+At 06:50 UTC the observation-only MCP participant returned a report in 33.04 s.
+The audit confirmed one head RGB frame. This measures integration only.
+See local run `monday/runs/camera-lab/20261228T065037620489Z-cb7639c3/`.
+The trial used the camera dashboard based on `bf880ff` with the session
+keyring changes subsequently committed in `7075bcc`.
+
+## 2026-12-28 · Stationary tracking
+
+The six-second subscriber check at 06:45 UTC received 6,255 valid body
+messages and 6,255 valid secondary IMU messages with no invalid messages.
+See `monday/runs/tracking-lab/passive-20261228T064544.json`.
+
+Revision `7075bcc` ran the [three stationary simulations](../tracking_lab/README.md)
+with native build `7200476ee6c3c580`. Each stored 400 samples in eight seconds.
+Both feet were in contact at every sampled instant. The simulation used proxy
+wrist inertia. No real motion or physical tracking success is claimed.
+
+| Simulation | Arm RMSE | Body RMSE | Peak tilt | Peak ankle drift |
+| --- | ---: | ---: | ---: | ---: |
+| Raise left | 1.500° | 1.589° | 1.596° | 0.103 mm |
+| Raise right | 1.501° | 1.604° | 2.477° | 0.088 mm |
+| Both forward | 1.692° | 1.750° | 4.713° | 0.100 mm |
+
+Run directories under `monday/runs/tracking-lab/` start with
+`20261228T064947`, `20261228T064952` and `20261228T064957` respectively.
+
 For future entries record UTC time, revision, mode, configuration, outcome,
 intervention, uncertainty and a local evidence reference. Keep lab-operated
 attempts separate. Preserve complete runs, including aborted trials, locally

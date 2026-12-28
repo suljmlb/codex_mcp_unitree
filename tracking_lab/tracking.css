@@ -1,0 +1,29 @@
+[hidden]{display:none!important}.intro{margin-bottom:24px}
+.wrap{width:min(1320px,94%)}main.wrap{padding-top:30px;padding-bottom:52px}
+.cameraView #idle,#placeholder{position:absolute;text-align:center;padding:20px}.cameraView img{inset:0}#angles{position:absolute;inset:0;width:100%;height:100%}
+.grid{display:grid;grid-template-columns:minmax(220px,.94fr) minmax(350px,1.95fr) minmax(270px,1.12fr);align-items:start;gap:20px}
+.lock{background:#eef0f6;color:#535e78;padding:5px 11px;border-radius:8px}
+#link.liveOn,#camStatus.liveOn{color:#08734f}#link:before,#camStatus:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
+.grid h3{font-size:17px}.grid h2,.plot h2,#runs h2{font-size:21px}
+#motions{margin:14px 0 20px;display:grid;gap:12px}
+.motion{display:flex;align-items:center;padding:10px;gap:13px;text-align:left;color:var(--ink);background:white;border:1px solid var(--line);border-radius:14px}
+.motion:hover{border-color:#9995e9}.motion.selected{background:#efefff;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.motion img{background:#9eafd0;width:30%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.motion b{display:block;margin:1px 0 2px}.motion small{font-size:12px}.motion .code{font-size:11px;font-weight:900;color:var(--accent);letter-spacing:1.2px}
+.asideInfo,.live,.heading,.plot{padding:19px}.asideInfo p,.fine{font-size:14px;color:var(--sub);line-height:1.55;margin-top:9px}
+.viewport,.cameraView{position:relative;display:grid;place-items:center;aspect-ratio:4/3;background:#172138;color:#e0e5fb;overflow:hidden}
+.viewport img,.cameraView img{position:absolute;width:100%;height:100%;object-fit:contain}
+#phase{position:absolute;left:15px;top:15px;padding:4px 11px;background:#162642d9;color:#fff;border-radius:7px;font-size:12px;font-weight:bold}
+#placeholder{max-width:78%;text-align:center}.cameraView{border-radius:10px;margin:14px 0 10px}
+.live .btn{width:100%}.live #cameraAction{min-height:34px;font-size:14px}.liveHead{margin:18px 0 8px}
+#liveData{padding-bottom:16px;font-variant-numeric:tabular-nums;font-size:14px;color:var(--sub)}#liveData .spread{padding:4px 0}#liveData b{color:var(--ink)}
+.player,#metrics{display:flex;align-items:center;gap:13px;padding:15px 18px}
+#play{background:var(--accent);color:white;width:34px;height:34px;border-radius:50%;font-size:13px}input{flex:1;accent-color:var(--accent);min-width:40px;cursor:pointer}
+#stamp{font-size:13px;font-variant-numeric:tabular-nums}
+#metrics{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}#metrics b{display:block;font-size:21px;letter-spacing:-.5px}
+.plot{margin:22px 0 30px}.plot select{border:1px solid var(--line);padding:8px 12px;background:white;color:var(--ink);border-radius:9px;text-transform:capitalize;font:inherit}
+.key{font-size:14px;margin:12px 0}.key span{margin-right:18px}.key span:before{content:"";width:17px;height:3px;border-radius:3px;background:#5146d8;display:inline-block;vertical-align:middle;margin-right:6px}
+.key #target:before{background:#e18136}#chart{width:100%;height:184px;cursor:crosshair}
+#history{margin-top:14px}.run{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;text-align:left;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}.run:hover{background:#f1f3ff}.run:last-child{border:0}
+@media(max-width:1050px){.grid{grid-template-columns:1.55fr 1fr}.grid>aside:first-child{grid-column:1/-1}.asideInfo{display:none}#motions{grid-template-columns:repeat(3,1fr);margin-bottom:0}.motion img{width:26%}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.tools{gap:5px}.lock{display:none}.bar{height:auto}.brand{font-size:16px}#motions{gap:5px}.motion{display:block;padding:8px;font-size:13px}.motion img{width:100%;aspect-ratio:1.32}.motion small,.code{display:none}.run{grid-template-columns:1fr 1fr;font-size:13px}.plot .spread{align-items:start;flex-wrap:wrap;gap:8px}#metrics{gap:6px}#metrics b{font-size:18px}#metrics small{font-size:12px}.grid h2{font-size:18px}}

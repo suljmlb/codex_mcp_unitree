@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stationary tracking · G1 Motion Lab</title>
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="tracking.css">
+<script defer src="tracking.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a href="tracking" class="brand"><svg width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#5146db"/><path d="M6 19h6l4-10 5 18 3-8h6" fill="none" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.5"/></svg>G1 Motion Lab</a>
+<nav><a class="active" href="#trials">Tracking</a><a href="#runs">Run history</a><a href="./">Vision Lab ↗</a></nav>
+<div class="tools"><span id="link">Connecting…</span><span class="lock">Read only</span></div>
+</div></header>
+<main class="wrap" id="trials">
+<div class="spread intro"><div><h1>Stationary whole-body tracking</h1>
+<p id="subtitle">29 joints · No Dex3 hands · Stationary feet</p></div>
+<button class="btn" id="simulate">Run simulation</button></div>
+<div class="grid">
+<aside><h3>Motion trials</h3><div id="motions"></div>
+<section class="panel asideInfo"><b>8-second sequence</b>
+<p>1 s neutral · 2 s reach · 2 s hold · 2 s return · 1 s settle</p>
+<p>Left and right refer to the robot’s sides. Single arms rise sideways to shoulder height.</p></section></aside>
+<section class="panel center">
+<div class="spread heading"><h2 id="motion">Raise left arm</h2><span id="mode" class="tag recorded">Simulation</span></div>
+<div class="viewport"><img id="pose" hidden alt="Simulation replay"><canvas id="angles" width="800" height="600" hidden aria-label="Measured angles for the 29 body joints"></canvas><div id="placeholder">Choose a motion</div><span id="phase" hidden></span></div>
+<div class="player"><button id="play" aria-label="Play or pause replay">▶</button><input id="time" type="range" min="0" max="8" step=".01" value="4" aria-label="Replay time"><span id="stamp"></span></div>
+<div id="metrics"></div></section>
+<aside class="panel live"><div class="spread"><h3>G1 head camera</h3><small id="camStatus">Offline</small></div>
+<div class="cameraView"><img id="rgb" alt="Live G1 head camera" hidden><span id="idle">Camera offline</span></div>
+<button class="btn" id="cameraAction">Connect camera</button>
+<div class="spread liveHead"><h3>Live body state</h3><small id="tilt">—</small></div>
+<div id="liveData"></div>
+<button class="btn main" id="record" disabled>Record joints · 8 s</button>
+<p class="fine">Observation only. Recording saves joint and IMU data locally. The operator controls any physical motion separately.</p>
+</aside>
+</div>
+<section class="panel plot"><div class="spread"><h2>Joint angles</h2><select aria-label="Joint" id="joint"></select></div>
+<div class="spread key"><div><span id="target">Target</span><span id="measured">Measured</span></div><b id="jointScore"></b></div>
+<canvas id="chart" height="184" aria-label="Joint angle over time"></canvas>
+<div class="spread"><small id="sampleInfo"></small><a class="link" id="download" download>Download CSV ↓</a></div>
+</section>
+<section id="runs"><div class="spread"><h2>Run history</h2><small>Local to this computer</small></div>
+<div id="history" class="panel"></div></section>
+</main>
+<div id="notice" hidden role="status"></div>
+</body></html>
