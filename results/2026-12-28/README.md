@@ -5,6 +5,11 @@ The camera and passive telemetry came from the physical robot. The three arm
 motions and seven walking courses ran in simulation. No motor commands were
 sent for these camera trials.
 
+**Separate physical session.** The operator later confirmed turning and
+walking on the G1. The [physical setup and deployment record](../../docs/g1-physical-setup-2026-12-28.md)
+explains what was observed and what remains unmeasured. The
+[file checksums](gear-sonic.sha256) identify the local NVIDIA installation.
+
 | Real head RGB task | OpenCV | Codex | What was measured |
 | --- | ---: | ---: | --- |
 | Can position, trials 1–5 | 3/5 | 5/5 | Left, right or absent in the image |

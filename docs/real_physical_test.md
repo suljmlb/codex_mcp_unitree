@@ -1,6 +1,10 @@
 # G1 experiment record
 
-[Why GEAR-SONIC hardware testing stopped and what to verify next · 28 December 2026](sonic-commissioning-2026-12-28.md)
+**[Physical setup, deployment attempts and operator-confirmed walk · 28 December 2026](g1-physical-setup-2026-12-28.md)**
+
+The [initial clearance review](sonic-commissioning-2026-12-28.md) preceded the
+lab-operated deployments. The camera series, simulations and later report of
+walking have separate evidence. Times below are UTC.
 
 [Archived scores, environment and replay commands](../results/2026-12-28/README.md)
 cover the first full camera series and the three stationary simulation references.
@@ -208,9 +212,20 @@ The 7.5°/s reference peak did not constrain policy output. The unscored
 warm-up reached 46.74°/s in each run. During the right raise a joint in
 the opposite arm moved 6.68° from its initial angle. The older eight-second
 trials used different targets and scoring. Do not rank controllers by these
-two tables. No hardware commands were sent. The lab has not confirmed
+two tables. These simulations sent no hardware commands. The lab has not confirmed
 independent validation of the deployment profile, policy and gains for this
-G1, firmware and hand configuration. Physical testing remains on hold.
+G1, firmware and hand configuration.
+
+## 2026-12-28 · Lab-operated GEAR-SONIC on the physical G1
+
+At 08:45 UTC the identity review recorded 29 reporting motors and machine
+code 5. Both version words were zero. The first reported launch aborted on
+a missing decoder path. Later process checks found the v1.1 models with
+ZMQ input and then a keyboard session on the wired link. The operator
+reported turning, initially saw no response to WASD, and later confirmed
+that the robot walked. The exact successful inputs and support conditions
+were not captured. There is no measured course score or confirmed physical
+arm trial. See the [session record](g1-physical-setup-2026-12-28.md).
 
 For future entries record UTC time, revision, mode, configuration, outcome,
 intervention, uncertainty and a local evidence reference. Keep lab-operated

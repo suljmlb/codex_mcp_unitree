@@ -1,11 +1,15 @@
-# Why the G1 did not run GEAR-SONIC on 28 December 2026
+# GEAR-SONIC startup review before the physical runs · 28 December 2026
 
-**Outcome: zero physical SONIC starts and zero physical arm trials.** The team
-stopped before transferring control. The robot supplied joint data, the models
+**Scope of this review.** At this stage the team had made zero physical
+SONIC starts and zero physical arm trials. The operator later launched
+GEAR-SONIC and reported turning and walking. See the
+[later physical session](g1-physical-setup-2026-12-28.md) for those outcomes.
+
+During the initial review the robot supplied joint data, the models
 ran offline and the simulator tracked the arm references. The unresolved step
 was moving from the G1's supported posture into the controller's default stance.
 No physical collision, failed motor response or successful hold was observed.
-Do not score this session as a failed reach or a successful physical deployment.
+Keep these preflight checks separate from the later operator observations.
 
 The intended first test was an unloaded, supported transition to neutral.
 Separate trials would then raise the robot's left arm, raise its right arm and
@@ -21,7 +25,7 @@ but does not by itself rule out shoulder motion.
 | Encoder test with recorded G1 data | 800 samples yielded 755 finite 64-value outputs | The offline encoder accepted the data. This used estimated velocities and a fixed upright reference. No decoder output reached hardware. |
 | Three floating-base MuJoCo trials | Left, right and forward reached the end of the 16 s windows. Arm RMSE was 2.840°, 2.902° and 1.701° respectively. | The CPU adapter tracked these references after starting at nominal posture. The model omitted the crane and used approximate wrist inertia. |
 | Offline file review | The NVIDIA reader loaded one constant 800-frame neutral reference and three 1,300-frame arm references at 50 Hz. All 4,700 frames passed the file checks. | The files parse. A constant reference cannot govern the earlier controller startup. |
-| Physical test | No activation and no operator intervention in a SONIC movement | Balance, actual travel, torque, clearance, stopping and recovery remain unmeasured. |
+| Initial review | No activation during these checks | Balance, actual travel, torque, clearance, stopping and recovery remained unmeasured. |
 
 The original arm references requested 20° over 5 s, a 2 s hold and a 5 s
 return, with 2 s at neutral on each side. The later files added 10 s of neutral

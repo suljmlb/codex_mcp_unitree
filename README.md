@@ -5,7 +5,9 @@
 [Stationary simulation metrics](results/2026-12-28/stationary.json) ·
 [Ubuntu setup and experiment record](docs/real_physical_test.md)
 
-[Why GEAR-SONIC hardware testing stopped and what to verify next · 28 December 2026](docs/sonic-commissioning-2026-12-28.md)
+**[Physical G1 setup and operator-reported walk · 28 December 2026](docs/g1-physical-setup-2026-12-28.md)**
+The operator confirmed turning and walking. Distance, assistance and stopping were undocumented.
+See the [earlier startup and clearance review](docs/sonic-commissioning-2026-12-28.md) for unresolved checks.
 
 **For the lab visit on 28 December**, start with the [illustrated lab guide](output/pdf/G1-Lab-Guide-2026-12-28.pdf). Keep the [one-page command checklist](output/pdf/G1-Lab-Checklist-2026-12-28.pdf) open on the laptop. If either arm is unavailable, use pages 2 and 3 for simulation and camera tests. Keep the physical controller off.
 
