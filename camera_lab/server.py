@@ -10,7 +10,6 @@ import secrets
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import webbrowser
@@ -27,6 +26,7 @@ import mcp_runtime
 import station
 import vision
 from camera import Camera
+from participant import configure_participant, participant_ready
 from results import save
 from vision import check
 
@@ -42,21 +42,6 @@ PLAN = [
 ]
 RUNS = vision.ROOT / "runs"
 ROOT = RUNS / "camera-lab"
-
-
-def participant_ready():
-    try:
-        return (
-            subprocess.run(
-                ["codex", "login", "status"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=8,
-            ).returncode
-            == 0
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 def inspect_live(feed, folder):
@@ -223,6 +208,9 @@ class Lab:
         self.job.start()
 
     def signin(self):
+        self.login = participant_ready()
+        if self.login:
+            return
         subprocess.run(
             [
                 "gnome-terminal",
@@ -235,6 +223,7 @@ class Lab:
                 "-u",
                 "CODEX_API_KEY",
                 "CODEX_HOME=" + os.environ["CODEX_HOME"],
+                "PATH=" + os.environ["PATH"],
                 "codex",
                 "login",
             ],
@@ -264,6 +253,7 @@ class Lab:
                 row.update(answer=result, correct=result["label"] == row["expected"])
             row["status"] = "complete"
         except Exception as exc:
+            self.login = participant_ready()
             row.update(
                 status="failed",
                 error=str(exc)
@@ -294,7 +284,9 @@ class Lab:
             n = req.get("trial")
             check(type(n) is int and 0 <= n < len(PLAN), "Select a trial.")
             check(req.get("permission") is True, "Permission required.")
-            if action == "save" and n < 9:
+            if action in ("capture", "score", "inspect"):
+                check(self.login, "Connect your existing Codex account first.")
+            if action in ("save", "capture") and n < 9:
                 feed = self.live()
                 meta, data = feed.capture()
                 check(
@@ -310,30 +302,31 @@ class Lab:
                     row["baseline"] = benchmarks.assess(data, "local color", row["expected"])
                 row["status"] = "recorded"
                 self.write(row)
-            elif action in ("score", "inspect"):
-                check(self.login, "Sign in to the separate Codex participant first.")
+                if action == "save":
+                    return {"id": row["id"]}
                 feed = None
-                if action == "inspect":
-                    check(n == 9, "Select the MCP trial.")
-                    feed = self.live()
-                    station.validate_frame(feed.capture()[0], "real", feed.session)
-                    check(
-                        self.camera.deadline - time.monotonic() > 60,
-                        "Reconnect for a full minute of camera time.",
-                    )
-                    row = self.new(n)
-                    row.update(audit=secrets.token_hex(16))
-                else:
-                    row = self.records.get(req.get("id"), {}).copy()
-                    check(
-                        row.get("trial") == n and n < 9 and row["status"] == "recorded",
-                        "Choose an unscored saved image.",
-                    )
-                row["status"] = "running"
-                self.write(row)
-                self.background(row["id"], lambda: self.assess(row, feed))
+            elif action == "inspect":
+                check(n == 9, "Select the MCP trial.")
+                feed = self.live()
+                station.validate_frame(feed.capture()[0], "real", feed.session)
+                check(
+                    self.camera.deadline - time.monotonic() > 60,
+                    "Reconnect for a full minute of camera time.",
+                )
+                row = self.new(n)
+                row.update(audit=secrets.token_hex(16))
+            elif action == "score":
+                feed = None
+                row = self.records.get(req.get("id"), {}).copy()
+                check(
+                    row.get("trial") == n and n < 9 and row["status"] == "recorded",
+                    "Choose an unscored saved image.",
+                )
             else:
                 raise RuntimeError("Unknown operation.")
+            row.update(status="running", analysis_revision=self.revision)
+            self.write(row)
+            self.background(row["id"], lambda: self.assess(row, feed))
             return {"id": row["id"]}
 
 
@@ -430,16 +423,10 @@ def main():
     if args.host:
         check(re.fullmatch(r"[a-z_][a-z0-9_-]*@[0-9.]+", args.host), "Expected user@IPv4.")
     os.umask(0o077)
-    with g1.exclusive("camera-lab"), tempfile.TemporaryDirectory(prefix="g1-participant-") as home:
-        os.environ["CODEX_HOME"] = home
-        for key in (
-            "OPENAI_API_KEY",
-            "CODEX_API_KEY",
-            "CODEX_THREAD_ID",
-            "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-        ):
-            os.environ.pop(key, None)
+    with g1.exclusive("camera-lab"):
+        configure_participant()
         lab = Lab(Camera(args.host, args.interface))
+        lab.login = participant_ready()
         server, url = serve(lab, args.port)
         print(url, flush=True)
         print(

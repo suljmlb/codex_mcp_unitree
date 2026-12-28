@@ -104,6 +104,26 @@ endpoint refused connections. The crash cause remains unknown. Coordinate
 exclusive access before another direct capture. No TeleImager installation
 or change to the camera configuration was made.
 
+## 2026-12-28 06:34 UTC · Operator-selected head RGB, recognition trial 1
+
+The operator selected one real G1 head frame via wired SSH in the
+[camera dashboard](../camera_lab/README.md) at revision `907da9f`.
+The local color baseline ran on capture. With operator approval, a fresh
+Codex CLI 0.150.1 session scored the same saved JPEG using the workstation
+login. The operator did not need to recreate the scene. The trial label
+and baseline output stayed outside the participant's input.
+
+| Method | Trial label | Prediction | Match | Elapsed |
+| --- | --- | --- | --- | ---: |
+| OpenCV color | RIGHT | RIGHT | Yes | 0.112 s |
+| Codex | RIGHT | RIGHT | Yes | 6.947 s |
+
+Elapsed times include the local scoring calls, including CLI startup and
+network time for Codex. This single comparison does not establish accuracy
+across scenes. The live MCP clock check remains unresolved. No robot movement
+was requested. Local evidence is in
+`monday/runs/camera-lab/20261228T063409416987Z-ea48eb8e/`.
+
 For future entries record UTC time, revision, mode, configuration, outcome,
 intervention, uncertainty and a local evidence reference. Keep lab-operated
 attempts separate. Preserve complete runs, including aborted trials, locally

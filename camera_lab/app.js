@@ -67,7 +67,7 @@ function render(){
  const {page,r,n}=current();
  document.querySelectorAll('nav a').forEach((el,i)=>el.classList.toggle('active',i===+(page==='records'||!!r)));
  $('#camera').innerHTML=`<i class="dot ${state.camera==='ssh'&&state.fresh?'on':''}"></i>${cameraName()}`;
- $('#account').innerHTML=icon('user')+(state.login?'Signed in':state.busy==='login'?'Signing in…':'<span>Sign in<span class="extra"> to Codex</span></span>');
+ $('#account').innerHTML=icon('user')+(state.login?'Codex ready':state.busy==='login'?'Connecting…':'Connect Codex');
  app.innerHTML=page==='records'?recordings():(page==='trial'||r)&&nums.includes(n)?work(n,r):dashboard();
 }
 function notice(message){
@@ -86,7 +86,7 @@ async function refresh(){
   if(next.problem&&next.problem!==state?.problem)notice(next.problem);
   if(next.message&&next.message!==state?.message)notice(next.message);
   state=next;
-  const key=JSON.stringify({...state,seconds:null,offset:null,frame:null});
+  const key=JSON.stringify({...state,seconds:state.seconds>60,offset:null,frame:null});
   if(key!==renderKey){renderKey=key;render()}
   if($('#seconds'))$('#seconds').textContent=Math.floor(state.seconds/60)+':'+pad(state.seconds%60)+' left';
  }catch{
@@ -106,7 +106,7 @@ async function send(action,n,id){
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'Request refused.');
   if(action==='ssh')notice('Enter SSH and sudo passwords in the G1 terminal only.');
-  if(action==='login')notice('Complete sign-in in the separate Codex window.');
+  if(action==='login')notice('Checking your Codex login. If prompted, finish signing in on Ubuntu.');
   if(data.id)location.hash='record/'+data.id;
   await refresh();
  }catch(e){notice(e.message)}
@@ -120,8 +120,8 @@ document.addEventListener('click',ev=>{
  if(a==='confirm'){modal.close();return confirmAction()}
  if(a.startsWith('filter:')){filter=a.split(':')[1];return render()}
  if(a==='login'){
-  if(state.login)return notice('The separate Codex participant is signed in for this dashboard session.');
-  return ask('Sign in to Codex','This opens a separate participant login in Ubuntu. No photo will be sent by signing in.','Open sign-in',()=>send('login'));
+  if(state.login)return notice('Using your existing login. Each analysis starts a fresh Codex session.');
+  return send('login');
  }
  if(a==='camera'){
   if(state.camera!=='offline')return ask('Disconnect the camera?','This ends the preview for all dashboard tabs. For live SSH, the camera service will be restored.','Disconnect',()=>send('close'));
@@ -131,8 +131,7 @@ document.addEventListener('click',ev=>{
   });
  }
  if(a==='replay'||a==='close')return send(a);
- if(a==='save')return ask('Record the next frame?','Confirm local recording is permitted and the scene matches this trial. The next available fresh frame will be saved on this computer. Earlier attempts stay in history.','Save locally',()=>send('save',n));
- if(a==='score'||a==='inspect')return ask('Share one image with Codex?',a==='score'?'Send this saved frame to the separate Codex participant. The expected answer stays local. Scores and the image are kept for review.':'Allow one new head RGB frame to be saved and sent through read-only MCP. Keep this scene in place. No motion tools are exposed.', 'Approve and send',()=>send(a,n,r?.id));
+ if(['capture','save','score','inspect'].includes(a))return send(a,n,r?.id);
 });
 window.addEventListener('hashchange',()=>{filter='all';if(state)render();window.scrollTo(0,0)});
 setInterval(()=>{
@@ -190,18 +189,21 @@ function work(n,r){
   control=`<p>${directions[n]}</p><div class="note">Keep the G1 secured and stationary. Clear hands and people from the frame. Use the camera’s left and right.</div>
   ${mcp&&live&&!state.sync?'<div class="warn">Clock check failed. Ask the lab to synchronize PC2 and Ubuntu before live MCP inspection. No image will be sent.</div>':''}
   ${state.camera==='replay'?'<div class="warn">Simulated preview only. Disconnect to use the real camera.</div>':''}
-  ${mcp&&!state.login?btn('login','Sign in to Codex',false,!!state.busy):''}
-  ${btn(mcp?'inspect':'save',icon('camera')+(mcp?'Start MCP inspection':'Save frame locally'),true,!live||!!state.busy||mcp&&(!state.login||!state.sync))}
-  <p><small>${mcp?'One live observation with separate approval. No motion tools.':'Saves one JPEG on this computer. Codex analysis is optional and requires approval.'}</small></p>`;
+  ${!state.login?btn('login','Connect Codex',true,!!state.busy):
+   btn(mcp?'inspect':'capture',icon('camera')+(mcp?'Analyze with Codex via MCP':'Capture &amp; analyze'),true,!live||!!state.busy||mcp&&(!state.sync||state.seconds<=60))}
+  <p><small>${mcp?'Saves and shares one fresh frame with Codex through read-only MCP. Keep the scene still.':'Saves one frame and sends it to a fresh Codex session. The preview stays local.'}</small></p>
+  ${mcp&&live&&state.sync&&state.seconds<=60?'<div class="warn">Reconnect for a full minute of camera time.</div>':''}
+  ${mcp?'':btn('save','Save locally only',false,!live||!!state.busy)}`;
  }else{
-  const assessment=(name,result)=>result?`<hr><div class="spread"><b>${name}</b><span>${result.label} · ${result.correct??r.correct?'Correct':'Miss'}</span></div><p class="report">${esc(result.cue)}</p><small>${result.elapsed_s??r.elapsed} s</small>`:'';
+  const assessment=(name,result)=>result?`<div><b>${name}</b><p>${esc(result.label)} · ${result.correct??r.correct?'Correct':'Miss'}</p><small>${result.elapsed_s??r.elapsed} s</small></div>`:'';
   control=`<p>${tag(r.status)} ${mcp?'':' &nbsp; Expected · '+expectations[n]}</p>
-  ${assessment('OpenCV',r.baseline)}${assessment('Codex',r.answer)}
+  ${r.baseline||r.answer?`<hr><div class="scores">${assessment('OpenCV',r.baseline)}${assessment('Codex',r.answer)}</div>`:''}
+  ${r.answer?`<p class="report">${esc(r.answer.cue)}</p>`:''}
   ${r.report?`<hr><b>MCP observation verified · ${r.elapsed} s</b><p class="report">${esc(r.report)}</p>`:''}
-  ${r.status==='running'?'<p>Waiting for the participant. Keep this scene in place.</p>':''}
+  ${r.status==='running'?`<p role="status">${mcp?'Codex is inspecting the live scene. Keep it in place.':'Frame saved. Codex is analyzing it now. You can prepare the next scene.'}</p>`:''}
   ${r.status==='failed'?`<div class="warn">${esc(r.error)} No automatic retry.</div>`:''}
-  ${r.status==='recorded'?btn(state.login?'score':'login',state.login?'Analyze with Codex':'Sign in to analyze with Codex',true,!!state.busy):''}
-  <hr>${n<9?go(n+1,'Next trial',false):link('#records','All recordings')}
+  ${r.status==='recorded'?btn(state.login?'score':'login',state.login?'Send this photo to Codex':'Connect Codex',true,!!state.busy):''}
+  <hr>${n<9?go(n+1,'Next trial',r.status==='complete'):link('#records','All recordings')}
   <div>${link('#trial/'+n,'New attempt')}</div>`;
  }
  return `<a class="back" href="${r?'#records':'#home'}">${icon('back')}${r?'Recordings':'Experiments'}</a>

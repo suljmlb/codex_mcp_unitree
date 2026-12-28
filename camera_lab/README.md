@@ -21,12 +21,13 @@ installed Codex CLI and the private MCP runtime from the kit.
    Never enter credentials in the page. The connection pauses the existing
    SONIC service, verifies that video4 is a free RealSense YUYV device and
    streams RGB without a motion publisher. Confirm the head view and orientation.
-3. For recognition and placement, arrange the scene as shown. **Save frame locally**
-   keeps one fresh JPEG. Recognition adds OpenCV's label. Review the image
-   before separately authorizing each Codex request. The participant signs in
-   to a temporary Codex home and receives no expected labels or previous trials.
-   Both an overlapping and an entirely off-sheet base score as OFF.
-4. The MCP trial requires synchronized clocks and a fresh stream. It permits
+3. For recognition and placement, arrange the scene as shown. With permission
+   to record and share the selected image, press **Capture & analyze**.
+   The dashboard saves one JPEG and launches Codex automatically. Recognition
+   compares OpenCV and Codex on that same frame. Both an overlapping and an
+   entirely off-sheet base score as OFF. **Save locally only** keeps the
+   frame private until you select **Send this photo to Codex** on its record.
+4. **Analyze with Codex via MCP** requires synchronized clocks and a fresh stream. It permits
    one new observation, and stores the actual audited JPEG and report. The
    tools are limited to get_task and observe. A successful audit measures
    integration. A single view cannot prove a physical lift or transfer.
@@ -35,7 +36,17 @@ installed Codex CLI and the private MCP runtime from the kit.
    or after 45 seconds without a dashboard heartbeat. A ten-minute timer on
    PC2 requests restoration independently. If interrupted, have the operator
    verify the camera service. Restoring it does not repair its earlier crash.
-   Close the participant's browser login on a shared computer.
+
+**Codex ready** means the installed Codex CLI reports an existing login for
+this Ubuntu account. **Connect Codex** checks again and opens the CLI login
+only when needed. If the system launcher fails its version check, the dashboard
+tries the workstation's `~/anaconda3/bin/codex` locally. This leaves the
+system installation unchanged. Sign-in persists across restarts. On a shared
+computer use the intended Ubuntu account and follow lab sign-out procedures.
+Each assessment starts a fresh ephemeral CLI process in a temporary working
+directory with user config and memory disabled. The expected answer and
+previous results stay local. Opening a preview, reviewing history, or
+restarting the server never submits images or repeats failed requests.
 
 The queue counts unique trials with images. Recordings lists every attempt,
 including incomplete runs. First-attempt scores retain failed requests as misses.
