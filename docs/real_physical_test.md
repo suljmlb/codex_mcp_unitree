@@ -152,7 +152,7 @@ See local run `monday/runs/camera-lab/20261228T065037620489Z-cb7639c3/`.
 The trial used the camera dashboard based on `bf880ff` with the session
 keyring changes subsequently committed in `7075bcc`.
 
-## 2026-12-28 · Stationary tracking
+## 2026-12-28 · Stationary tracking with Decoupled WBC
 
 The six-second subscriber check at 06:45 UTC received 6,255 valid body
 messages and 6,255 valid secondary IMU messages with no invalid messages.
@@ -171,6 +171,36 @@ wrist inertia. No real motion or physical tracking success is claimed.
 
 Run directories under `monday/runs/tracking-lab/` start with
 `20261228T064947`, `20261228T064952` and `20261228T064957` respectively.
+
+## 2026-12-28 · GEAR-SONIC v1.1 in MuJoCo
+
+Revision `302d1c7` used the [CPU adapter and pinned models](../tracking_lab/README.md#reproduce-the-simulation)
+with native build `7200476ee6c3c580`. The floating G1 used proxy wrist inertia
+without Dex3 hands. Each new policy session warmed up for two seconds and
+then tracked a 16-second reference. After two seconds at neutral, the selected
+shoulders moved through a requested 20° over five seconds, held for two,
+returned over five and settled for two. These are partial movements.
+
+| Local run under `monday/runs/tracking-lab/` (UTC) | Task | Arm RMSE | Body RMSE | Peak tilt | Peak ankle drift | Peak arm joint speed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `20261228T070907-4358ff3c` | Raise left | 2.840° | 2.936° | 2.511° | 0.587 mm | 30.58°/s |
+| `20261228T070915-40fd10e0` | Raise right | 2.902° | 3.164° | 2.464° | 0.638 mm | 25.37°/s |
+| `20261228T070923-d7e0bd73` | Both forward | 1.701° | 2.990° | 2.535° | 0.682 mm | 20.25°/s |
+
+All three completed without intervention. Recomputing scores from each
+800-sample trace reproduced the stored metrics. Each replay has 267 frames.
+Both feet maintained contact throughout all 8,000 scored physics steps per
+trial. No other contacts were detected. Mean shoulder change during the hold
+relative to the first sample was 17.26° left roll, −18.10° right roll and
+−19.55° left / −18.78° right pitch for the forward reach.
+
+The 7.5°/s reference peak did not constrain policy output. The unscored
+warm-up reached 46.74°/s in each run. During the right raise a joint in
+the opposite arm moved 6.68° from its initial angle. The older eight-second
+trials used different targets and scoring. Do not rank controllers by these
+two tables. No hardware commands were sent. The lab has not confirmed
+independent validation of the deployment profile, policy and gains for this
+G1, firmware and hand configuration. Physical testing remains on hold.
 
 For future entries record UTC time, revision, mode, configuration, outcome,
 intervention, uncertainty and a local evidence reference. Keep lab-operated

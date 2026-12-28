@@ -41,7 +41,7 @@ async function choose(k,r=pick(k)){
  $('sequence').textContent=old?'1 s neutral · 2 s reach · 2 s hold · 2 s return · 1 s settle':r&&!r.frames?'Measured joint data only.':'2 s neutral · 5 s reach · 2 s hold · 5 s return · 2 s settle';
  $('scope').textContent=old?'Archived Decoupled WBC trial. New simulations use SONIC.':r&&!r.frames?'No motion commands were sent.':'20° shoulder excursion from neutral. Left and right refer to the robot’s sides.';
  $('speeds').hidden=!sonic(r);
- if(sonic(r))$('speeds').textContent='Peak speed · Reference '+fmt(r.reference_peak_deg_s,1)+'°/s · Simulated arm joints '+fmt(r.peak_arm_speed_deg_s,1)+'°/s ('+r.peak_joint.replaceAll('_',' ')+').'+(r.score.opposite!=null?' Opposite arm changed by up to '+deg(r.score.opposite)+'.':'')+(r.other_contact_steps||r.missing_contact_steps?' Review contact changes.':'');
+ if(sonic(r))$('speeds').textContent='Peak speed · Reference '+fmt(r.reference_peak_deg_s,1)+'°/s · Simulated arm joints '+fmt(r.peak_arm_speed_deg_s,1)+'°/s ('+r.peak_joint.replaceAll('_',' ')+'). Warm-up peaked at '+fmt(r.warmup_peak_deg_s,1)+'°/s.'+(r.score.opposite!=null?' Opposite arm changed by up to '+deg(r.score.opposite)+'.':'')+(r.other_contact_steps||r.missing_contact_steps?' Review contact changes.':'');
  $('joint').value=r?.score.active??(k==='left'?16:k==='right'?23:15);
  $('metrics').innerHTML='';$('stamp').textContent='';$('jointScore').textContent='';$('sampleInfo').textContent='';
  if(!r){$('placeholder').hidden=false;plot();return}

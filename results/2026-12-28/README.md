@@ -65,9 +65,9 @@ requires no robot, ROS, SSH, account, private images or model service.
 It generates a fresh directory under `monday/runs/reconstruction/` with
 ten static synthetic JPEGs, three 400-sample joint CSVs and
 `comparison.json`. It never submits a frame for inference. Use
-[Motion Lab](../../tracking_lab/README.md) for interactive replays by
-starting `/usr/bin/python3 -B camera_lab/server.py --open` **without**
-`--host`, opening Motion Lab and selecting each simulation.
+[Motion Lab](../../tracking_lab/README.md) for interactive replays of saved
+runs. New dashboard simulations use GEAR-SONIC. The script above retains
+the original Decoupled WBC reference for this archive.
 
 The tested build was `7200476ee6c3c580`. The replay checks the native
 receipt and build against the archive. Keep the Python sources and
