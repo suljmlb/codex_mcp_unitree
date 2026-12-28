@@ -1,5 +1,7 @@
 # G1 experiment record
 
+[Why GEAR-SONIC hardware testing stopped and what to verify next · 28 December 2026](sonic-commissioning-2026-12-28.md)
+
 [Archived scores, environment and replay commands](../results/2026-12-28/README.md)
 cover the first full camera series and the three stationary simulation references.
 
@@ -41,7 +43,7 @@ These checks do not establish physical stopping or real-time performance.
 
 All seven courses completed without intervention. The scores below use simulated
 foot positions and settled heading. Each trace ended with zero applied navigation.
-The model includes hands, so these results do not validate the lab's handless G1.
+The model includes articulated hands. The lab G1 wears passive dummy hands.
 
 | Course | Simulated result |
 | --- | --- |
@@ -173,6 +175,14 @@ Run directories under `monday/runs/tracking-lab/` start with
 `20261228T064947`, `20261228T064952` and `20261228T064957` respectively.
 
 ## 2026-12-28 · GEAR-SONIC v1.1 in MuJoCo
+
+The operator confirmed that both gloves are dummy hands. Both arms are
+functional. No Dex3 finger actuation is available. The lab photos show an
+overhead support rig. The simulator omits the rig and dummy-hand geometry.
+The model uses the inertial element from `g1_29dof_old.xml` for each
+`wrist_yaw_link` (0.254576 kg per modeled link). The actual attachments'
+mass, center of mass and inertia remain unverified. Do not treat the link
+mass as a measured dummy-hand mass or add it again as a payload.
 
 Revision `302d1c7` used the [CPU adapter and pinned models](../tracking_lab/README.md#reproduce-the-simulation)
 with native build `7200476ee6c3c580`. The floating G1 used proxy wrist inertia
