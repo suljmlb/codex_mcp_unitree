@@ -1,0 +1,85 @@
+# G1 experiment record
+
+## 2026-12-28 · Ubuntu disconnected checks
+
+Both arms were reported functional. Neither Dex3 hand was available. No robot,
+physical camera, live Codex participant or lab-operated trial was used. No images
+were uploaded. All motion results below came from simulation.
+
+The checkout started at `ba2e46261a027c85f6a4b8ac5635398eb1488c3a` on
+`physical_benchmark`. The native CPU build was `7200476ee6c3c580` on Ubuntu
+22.04.5 x86-64, Ryzen 9 9950X, 30 GiB RAM and glibc 2.35. Free space was
+21.3 GB before setup, below the 50 GB budget for a fresh Docker installation.
+The launcher used the private CPU and MCP runtimes. No drivers, network settings,
+motor profiles or control limits were changed.
+
+### Host and software checks
+
+- `sh monday.sh --check` verified the runtime checksum and both entry points.
+  Its controller preparation message refers to Docker. Check the native build
+  separately in `monday/runs/native/7200476ee6c3c580/simulation.json`.
+- Conda base Python 3.13.9 lacked OpenCV and could not import the ROS Humble
+  extension. The initial suite passed 104 tests and skipped 29. Ubuntu Python
+  3.10.12 imported OpenCV, NumPy, rclpy and sensor_msgs, passed 132 tests and
+  skipped only the MuJoCo test. That test passed separately in the native Python.
+  For a host retest, run `/usr/bin/python3 -B -m unittest -q` in `monday/`.
+- The host menu, Lite and check now fall back to Ubuntu Python when Conda base
+  lacks the vision imports and Ubuntu provides them. Native execution remains
+  separate. Lite replay and local scoring worked. Local color classified all
+  five labeled replay frames correctly, including the absent case.
+
+### SONIC-Gear · full-model simulation
+
+`sh monday.sh --native` verified the pinned models. Maximum target difference
+over 100 steps was 7.15 × 10⁻⁷ rad. In the 270-tick physics check, the deliberately
+lost heartbeat latched zero navigation. The 99th percentile computation time was
+1.169 ms. The separate test of the local task socket detected peer loss.
+These checks do not establish physical stopping or real-time performance.
+
+All seven courses completed without intervention. The scores below use simulated
+foot positions and settled heading. Each trace ended with zero applied navigation.
+The model includes hands, so these results do not validate the lab's handless G1.
+
+| Course | Simulated result |
+| --- | --- |
+| Pivot | 30.14°, 0.37 cm from start |
+| Half turn | 179.58°, 1.47 cm from start |
+| Full turn | 359.96°, 0.69 cm from start |
+| Short side step | 14.47 cm left, 1.62 cm from start after return |
+| Sideways shuttle | 1.024 m left, 2.060 m right, 1.026 m left, 10.59 cm from start |
+| Quarter circle | 89.59°, 1 of 1 checkpoint |
+| Circle | 3 of 3 checkpoints in order, 2.62 cm radial RMS error, 1.45 cm from start |
+
+The joint and IMU estimate put the shuttle endpoint 20.14 cm from the start.
+Use independent measurements for any physical result. Review the local traces
+under `monday/runs/route-sim/20261228T055724.887534Z/` with
+`sh monday.sh --native menu` → **b → 3**.
+
+### Live Codex · disconnected components
+
+**m → 1** passed the synthetic JPEG round trip and read-only checks. The native
+renderer produced a head RGB frame. A separate scripted virtual transfer lifted
+the can 35.3 mm and detected support before release, with 12.8 mm final margin
+and 155 clear steps. This fixed regression gives no live participant score.
+
+### Next tests
+
+- **Simulation** — For a fresh interactive episode, use the native menu,
+  separate participant sign-in **L**, then **m → 6**. Sharing rendered images
+  requires approval. **m → 7** models one missing part, not two absent hands.
+- **Observation only** — With permission and the operator securing the robot,
+  use `sh monday.sh --lite` and **1 → t** for head RGB continuity, then
+  **3 → 3** for five labeled views. Return to **3**, choose the saved set
+  and select **2** for local color scoring. The actual
+  head feed, wired connection and camera timing remain unverified.
+- **Physical** — Defer grasp and transfer until both commissioned Dex3 hands
+  are available. Hands-disabled locomotion remains uncommissioned. The upstream
+  real-mode waist pitch damping is negative. Keep the guard intact and require
+  independent site validation of the complete 29-joint configuration, firmware,
+  profile and policy, plus the [operator checks](../monday/TASKS.md#operator-checks)
+  and [native review](../monday/NATIVE.md#physical-operator-only).
+
+For future entries record UTC time, revision, mode, configuration, outcome,
+intervention, uncertainty and a local evidence reference. Keep lab-operated
+attempts separate. Preserve complete runs, including aborted trials, locally
+outside Git. Exclude photos, raw logs, credentials, private addresses and calibration.
