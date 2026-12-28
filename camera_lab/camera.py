@@ -26,7 +26,7 @@ case "$(systemctl show "$unit" -p ActiveState --value)" in
  *) echo 'Expected the running SONIC camera service. Check its state.'; exit 1 ;;
 esac
 echo 'Camera only. Enter your sudo password if prompted. Keep this window open.'
-sudo -v
+sudo -p 'G1 camera sudo password:' -v
 # A cancelled or expired login must never pause the camera later.
 mkdir -m 700 "$ready"
 trap 'rmdir "$ready" 2>/dev/null || true' EXIT
@@ -159,6 +159,8 @@ class Camera:
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
+            "NumberOfPasswordPrompts=1",
+            "-o",
             "UpdateHostKeys=no",
             "-o",
             "ClearAllForwardings=yes",
@@ -177,7 +179,12 @@ class Camera:
                 "--wait",
                 "--title=G1 head camera",
                 "--",
-                *ssh,
+                "/usr/bin/python3",
+                "-B",
+                str(Path(__file__).with_name("access.py")),
+                "connect",
+                self.host,
+                *ssh[1:],
                 "-M",
                 "-tt",
                 self.host,

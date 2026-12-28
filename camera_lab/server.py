@@ -31,6 +31,8 @@ from results import save
 from vision import check
 
 HERE = Path(__file__).resolve().parent
+TRACKING = HERE.parent / "tracking_lab"
+sys.path.insert(0, str(TRACKING))
 
 PLAN = [
     *[("position", label) for label in benchmarks.POSITIONS],
@@ -105,6 +107,7 @@ class Lab:
         self.problem = ""
         self.login = False
         self.records = {}
+        self.tracker = None
         for p in sorted(root.glob("*/result.json")):
             row = json.loads(p.read_text())
             if row["status"] == "running":
@@ -117,6 +120,14 @@ class Lab:
             ).stdout.strip()
             or "unknown"
         )
+
+    def tracking(self):
+        with self.lock:
+            if self.tracker is None:
+                from dashboard import Tracker
+
+                self.tracker = Tracker(self.camera, self.revision)
+            return self.tracker
 
     def state(self):
         cam = self.camera
@@ -336,6 +347,9 @@ def serve(lab, port):
         "": ("index.html", "text/html; charset=utf-8"),
         "app.js": ("app.js", "text/javascript"),
         "lab.css": ("lab.css", "text/css"),
+        "tracking": (TRACKING / "index.html", "text/html; charset=utf-8"),
+        "tracking.js": (TRACKING / "tracking.js", "text/javascript"),
+        "tracking.css": (TRACKING / "tracking.css", "text/css"),
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -371,21 +385,26 @@ def serve(lab, port):
             path = self.route()
             if path in static:
                 filename, mime = static[path]
-                return self.reply(200, (HERE / filename).read_bytes(), mime)
+                if (HERE / filename).is_file():
+                    return self.reply(200, (HERE / filename).read_bytes(), mime)
+                return self.reply(404, {})
             if path == "state":
                 return self.reply(200, lab.state())
             try:
+                if path and path.startswith("track/"):
+                    data, mime = lab.tracking().read(path[6:])
+                    return self.reply(200, data, mime)
                 if path == "frame" and lab.camera.feed:
                     return self.reply(200, lab.camera.feed.capture()[1], "image/jpeg")
                 if path and path.startswith("photo/"):
                     return self.reply(200, lab.image(path[6:]), "image/jpeg")
-            except (RuntimeError, OSError, AttributeError):
+            except (RuntimeError, OSError, AttributeError, ImportError, ValueError):
                 pass
             self.reply(404, {})
 
         def do_POST(self):
             if (
-                self.route() != "action"
+                self.route() not in ("action", "track")
                 or self.headers.get("Origin") != "http://" + host
                 or self.headers.get("Content-Type") != "application/json"
             ):
@@ -395,7 +414,9 @@ def serve(lab, port):
                 check(0 < size <= 2048, "Invalid request length.")
                 req = json.loads(self.rfile.read(size))
                 check(isinstance(req, dict), "Invalid request.")
-                self.reply(200, lab.action(req))
+                self.reply(
+                    200, lab.tracking().action(req) if self.route() == "track" else lab.action(req)
+                )
             except (ValueError, TypeError, RuntimeError, OSError) as exc:
                 self.reply(
                     400,
@@ -444,6 +465,8 @@ def main():
             pass
         finally:
             server.server_close()
+            if lab.tracker:
+                lab.tracker.close()
             lab.camera.close()
             if lab.camera.worker:
                 lab.camera.worker.join(15)

@@ -105,7 +105,7 @@ async function send(action,n,id){
   const res=await fetch('action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,trial:n,id,permission:true})});
   const data=await res.json();
   if(!res.ok)throw Error(data.error||'Request refused.');
-  if(action==='ssh')notice('Enter SSH and sudo passwords in the G1 terminal only.');
+  if(action==='ssh')notice('Connecting to the G1 with your Ubuntu session. Keep the camera terminal open.');
   if(action==='login')notice('Checking your Codex login. If prompted, finish signing in on Ubuntu.');
   if(data.id)location.hash='record/'+data.id;
   await refresh();
@@ -125,7 +125,7 @@ document.addEventListener('click',ev=>{
  }
  if(a==='camera'){
   if(state.camera!=='offline')return ask('Disconnect the camera?','This ends the preview for all dashboard tabs. For live SSH, the camera service will be restored.','Disconnect',()=>send('close'));
-  return ask('Connect the G1 camera?','Confirm the robot is secured and the lab permits pausing the SONIC camera service. Enter SSH and sudo passwords in the Ubuntu terminal only. Keep it open. The service will be restarted on disconnect or after 10 minutes. No frames are saved automatically.','Connect camera',()=>{
+  return ask('Connect the G1 camera?','Confirm the robot is secured and the lab permits pausing the SONIC camera service. The camera terminal uses your session keyring if available. Keep it open. The service will be restarted on disconnect or after 10 minutes. No frames are saved automatically.','Connect camera',()=>{
    if(!nums.includes(n)||r)location.hash='trial/'+next(nums);
    send('ssh');
   });
