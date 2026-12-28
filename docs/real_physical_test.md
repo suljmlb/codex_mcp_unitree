@@ -70,14 +70,39 @@ and 155 clear steps. This fixed regression gives no live participant score.
 - **Observation only** — With permission and the operator securing the robot,
   use `sh monday.sh --lite` and **1 → t** for head RGB continuity, then
   **3 → 3** for five labeled views. Return to **3**, choose the saved set
-  and select **2** for local color scoring. The actual
-  head feed, wired connection and camera timing remain unverified.
+  and select **2** for local color scoring. See the camera check below for
+  the verified input and remaining clock issue.
 - **Physical** — Defer grasp and transfer until both commissioned Dex3 hands
   are available. Hands-disabled locomotion remains uncommissioned. The upstream
   real-mode waist pitch damping is negative. Keep the guard intact and require
   independent site validation of the complete 29-joint configuration, firmware,
   profile and policy, plus the [operator checks](../monday/TASKS.md#operator-checks)
   and [native review](../monday/NATIVE.md#physical-operator-only).
+
+## 2026-12-28 06:18 UTC · G1 camera-only check
+
+At revision `41d65da`, the workstation received RealSense D435i color images
+over wired SSH. The operator reported debug mode enabled. With site permission,
+we paused `composed_camera_server.service` for a timed 90-second window and
+used the checkout's `head_capture.py` reader on the verified YUYV color node
+(`/dev/video4` in this session). Verify the node again after reconnection.
+
+| Local test | Duration | Distinct 640 × 480 images | Received fps | Longest arrival gap |
+| --- | ---: | ---: | ---: | ---: |
+| Direct reader | 8.006 s | 81/81 | 9.99 | 105.7 ms |
+| Desktop preview | 18.082 s | 176/176 | 9.68 | 136.4 ms |
+
+Source timestamps increased throughout both checks. The reader caps output at
+10 fps. The onboard clock was 124.45 s ahead of the workstation, outside the
+guarded camera freshness window. No clock settings or guards were changed.
+Confirm the view and orientation with the operator before collecting labels.
+No images were saved or uploaded. No recognition trial or motion was performed.
+
+The direct reader released the device before the timer restored the service.
+The enabled service resumed its previous `SIGSEGV` restart loop and its ZMQ
+endpoint refused connections. The crash cause remains unknown. Coordinate
+exclusive access before another direct capture. No TeleImager installation
+or change to the camera configuration was made.
 
 For future entries record UTC time, revision, mode, configuration, outcome,
 intervention, uncertainty and a local evidence reference. Keep lab-operated
