@@ -1,5 +1,10 @@
 # Unitree G1 · physical benchmarks
 
+**[28 December 2026 lab results and offline reproduction](results/2026-12-28/README.md)** ·
+[11 camera attempts](results/2026-12-28/camera_attempts.csv) ·
+[Stationary simulation metrics](results/2026-12-28/stationary.json) ·
+[Ubuntu setup and experiment record](docs/real_physical_test.md)
+
 **For the lab visit on 28 December**, start with the [illustrated lab guide](output/pdf/G1-Lab-Guide-2026-12-28.pdf). Keep the [one-page command checklist](output/pdf/G1-Lab-Checklist-2026-12-28.pdf) open on the laptop. If either arm is unavailable, use pages 2 and 3 for simulation and camera tests. Keep the physical controller off.
 
 **Linux Codex agent — [read HANDOFF.md first](HANDOFF.md).** It contains the goals, setup choices, commands, control paths, limits and trial record for Monday, 28 December 2026. Start with the disconnected checks. The trained operator controls hardware startup, movement approvals and recovery.

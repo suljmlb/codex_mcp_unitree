@@ -1,5 +1,8 @@
 # G1 experiment record
 
+[Archived scores, environment and replay commands](../results/2026-12-28/README.md)
+cover the first full camera series and the three stationary simulation references.
+
 ## 2026-12-28 · Ubuntu disconnected checks
 
 Both arms were reported functional. Neither Dex3 hand was available. No robot,
@@ -120,7 +123,7 @@ and baseline output stayed outside the participant's input.
 
 Elapsed times include the local scoring calls, including CLI startup and
 network time for Codex. This single comparison does not establish accuracy
-across scenes. The live MCP clock check remains unresolved. No robot movement
+across scenes. The clock check was still pending at this point. No robot movement
 was requested. Local evidence is in
 `monday/runs/camera-lab/20261228T063409416987Z-ea48eb8e/`.
 
@@ -143,7 +146,8 @@ Continuous time sync on PC2 remains inactive. Check for drift on later visits.
 The existing freshness guard passed without modification.
 
 At 06:50 UTC the observation-only MCP participant returned a report in 33.04 s.
-The audit confirmed one head RGB frame. This measures integration only.
+The audit confirmed one head RGB frame. The participant recommended HOLD
+because it could not verify the requested arrangement. This measures integration only.
 See local run `monday/runs/camera-lab/20261228T065037620489Z-cb7639c3/`.
 The trial used the camera dashboard based on `bf880ff` with the session
 keyring changes subsequently committed in `7075bcc`.

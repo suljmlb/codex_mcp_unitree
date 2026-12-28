@@ -1,0 +1,21 @@
+{
+  "purpose": "Synthetic camera fixtures only. Geometry is assumed, not measured on the G1.",
+  "bench_m": {
+    "page": [0.47, 0.0],
+    "z": 0.76,
+    "radius": 0.033,
+    "height": 0.122
+  },
+  "can_xy_m": [
+    [0.47, -0.22],
+    [0.47, 0.22],
+    null,
+    [0.52, 0.23],
+    [0.52, -0.23],
+    [0.47, 0.0],
+    [0.47, 0.14],
+    [0.47, 0.21],
+    null,
+    [0.47, 0.22]
+  ]
+}
