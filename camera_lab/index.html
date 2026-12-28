@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 Vision Lab</title>
+<link rel="stylesheet" href="lab.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <linearGradient id="red"><stop stop-color="#970d25"/><stop offset=".16" stop-color="#ef2635"/><stop offset=".36" stop-color="#ff5052"/><stop offset=".56" stop-color="#f5282d"/><stop offset=".9" stop-color="#c0091d"/><stop offset="1" stop-color="#a51b2b"/></linearGradient>
+ <linearGradient id="tin"><stop stop-color="#7f8496"/><stop offset=".25" stop-color="white"/><stop offset=".55" stop-color="#bdc4d0"/><stop offset="1" stop-color="#737583"/></linearGradient>
+ <linearGradient id="leaf" x2=".9" y2="1"><stop stop-color="#65df99"/><stop offset="1" stop-color="#15b270"/></linearGradient>
+ <linearGradient id="body" x2=".2" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c0c6da"/></linearGradient>
+ <pattern id="dots" x="0" y="0" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#535b96" opacity=".17"/></pattern>
+ <g id="can">
+   <ellipse cx="5" cy="4" rx="33" ry="9" fill="#252146" opacity=".13"/>
+   <path d="M-23 -85v80Q-23 9 0 9T23 -5V-85Z" fill="url(#tin)"/>
+   <path d="M-22 -84Q-27 -79 -27 -72V-8C-27 9 27 9 27 -8V-72Q27 -79 22 -84Z" fill="url(#red)"/>
+   <path d="M-26 -22C-9 -11 8 -59 26 -42C3 -50 -4 -6 -26 -22Z" fill="white"/>
+   <path d="M-26 -29C-13 -20 5 -56 19 -47C0 -50 -11 -14 -26 -29Z" fill="#ffe2d9"/>
+   <path d="M-16 -70Q0 -64 16 -70" fill="none" stroke="#ff9898" opacity=".65"/>
+   <ellipse cy="-84" rx="23" ry="8.2" fill="#a8b0bc" stroke="url(#tin)" stroke-width="3"/>
+   <ellipse cy="-84" rx="19" ry="6" fill="#d7dce1" stroke="#9497a4"/>
+   <ellipse cx="-7" cy="-83" rx="6" ry="3.2" fill="#4d5261"/>
+   <ellipse cx="4" cy="-85" rx="7" ry="2.6" fill="none" stroke="white" stroke-width="1.8"/>
+ </g>
+ <g id="paper">
+   <path d="M-91 4L-4 -31L91 2L3 40Z" fill="#154d47" opacity=".16"/>
+   <path d="M-91 0L-4 -36L91 -3L3 35Z" fill="url(#leaf)" stroke="#14aa6d"/>
+   <path d="M-87 1L3 34L87 -2" fill="none" stroke="#abf8cf" stroke-width="1.4"/>
+ </g>
+ <g id="focus" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" fill="none">
+   <path d="M-46 -38V-53H-30M30 -53H46V-38M46 38V53H30M-30 53H-46V38"/>
+ </g>
+ <symbol id="art0" viewBox="0 0 360 168">
+  <use href="#paper" transform="translate(132 105) scale(.9)"/>
+  <use href="#can" transform="translate(235 125) scale(.95)"/>
+  <use href="#focus" transform="translate(235 85)" color="#5d56dc"/>
+  <path d="M82 59H155m-8 -6 8 6-8 6M90 53l-8 6 8 6" fill="none" stroke="#7670dc" stroke-width="1.9" stroke-linecap="round"/>
+ </symbol>
+ <symbol id="art1" viewBox="0 0 360 168">
+  <use href="#paper" transform="translate(180 105) scale(1.14)"/>
+  <path d="M94 105L176 71L267 102L183 138Z" stroke="white" stroke-dasharray="4 4" opacity=".9" fill="none"/>
+  <use href="#can" transform="translate(180 106) scale(.87)"/>
+  <circle cx="240" cy="59" r="17" fill="#139669" stroke="white" stroke-width="3"/>
+  <path d="M232 59l6 6 10-12" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+ </symbol>
+ <symbol id="art2" viewBox="0 0 360 168">
+  <path d="M150 85H239" stroke="#6a83c2" stroke-width="2" stroke-dasharray="4 5"/>
+  <circle cx="201" cy="85" r="4" fill="#537ae5"/>
+  <g transform="rotate(-7 126 78)">
+   <ellipse cx="124" cy="127" rx="61" ry="8" fill="#405b91" opacity=".1"/>
+   <rect x="67" y="49" width="110" height="67" rx="22" fill="#939fb7"/>
+   <rect x="67" y="42" width="110" height="68" rx="22" fill="url(#body)" stroke="#aeb6c6"/>
+   <rect x="73" y="49" width="98" height="54" rx="17" fill="#202436"/>
+   <circle cx="121" cy="76" r="23" fill="#141d31" stroke="#414e68" stroke-width="3"/>
+   <circle cx="121" cy="76" r="15" fill="#253575" stroke="#697fc5" stroke-width="2"/>
+   <circle cx="121" cy="76" r="9" fill="#090d27"/><circle cx="127" cy="70" r="5" fill="#bddfff"/>
+   <circle cx="89" cy="67" r="3" fill="#5af2c3"/>
+  </g>
+  <rect x="225" y="52" width="64" height="66" rx="17" fill="#325cbe"/>
+  <rect x="225" y="48" width="64" height="65" rx="17" fill="#507df0"/>
+  <path d="M257 58Q259 79 279 80Q259 82 257 102Q255 82 235 80Q255 79 257 58Z" fill="white"/>
+  <path d="M282 30v14m-7-7h14" stroke="#7196fb" stroke-width="3" stroke-linecap="round"/>
+ </symbol>
+</defs>
+</svg>
+<header><div class="wrap bar">
+<a class="brand" href="#home"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#5146db"/><path stroke="white" d="M8 14V8H14M22 8H28V14M8 22V28H14M22 28H28V22" stroke-width="2.25" fill="none" stroke-linejoin="round"/><circle cx="18" cy="18" r="5" fill="white"/></svg>G1 Vision Lab</a>
+<nav><a href="#home">Experiments</a><a href="#records">Recordings</a></nav>
+<div class="tools"><button id="camera" data-act="camera"></button><button id="account" data-act="login"></button></div>
+</div></header>
+<main class="wrap" id="app"></main>
+<dialog id="modal"></dialog><div role="status" id="notice" hidden></div>
+</body></html>
