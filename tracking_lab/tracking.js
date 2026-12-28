@@ -10,8 +10,9 @@ let state,cam,choice='left',current=null,rows=[],playing=false,runKey='',wanted=
 const videos=()=>state.runs.filter(r=>r.status==='completed'&&r.source==='simulation'&&sonic(r));
 const pick=k=>videos().find(r=>r.case===k);
 function notice(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('notice').hidden=true,5500)}
-async function api(path,req){
- const res=await fetch(path,req?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)}:{cache:'no-store'});
+async function api(path,req,signal){
+ const options=req?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)}:{cache:'no-store'};
+ const res=await fetch(path,{...options,signal});
  const data=await res.json();
  if(!res.ok)throw Error(data.error||'Local request failed.');
  return data;
@@ -35,7 +36,7 @@ async function choose(k,r=pick(k)){
  $('pose').hidden=$('angles').hidden=$('phase').hidden=$('placeholder').hidden=true;
  document.querySelector('.player').hidden=!r;
  $('download').hidden=!r;
- $('simulate').textContent='Simulate with SONIC';
+ $('simulate').textContent='Start live simulation';
  const old=r?.frames&&!sonic(r);
  $('timing').textContent=(r?Math.round(r.duration):16)+'-second '+(r&&!r.frames?'recording':'sequence');
  $('sequence').textContent=old?'1 s neutral · 2 s reach · 2 s hold · 2 s return · 1 s settle':r&&!r.frames?'Measured joint data only.':'2 s neutral · 5 s reach · 2 s hold · 5 s return · 2 s settle';
@@ -114,7 +115,7 @@ function plot(){
 }
 function live(){
  const s=state.sample,online=cam.camera==='ssh'&&cam.fresh;
- $('link').textContent=s?'G1 connected':'No body signal';$('link').className=s?'liveOn':'';
+ $('link').textContent=s?'G1 telemetry':'No body signal';$('link').className=s?'liveOn':'';
  $('tilt').textContent=s?'Tilt '+deg(s.tilt):'—';
  $('liveData').innerHTML=[['Left shoulder · roll',16],['Right shoulder · roll',23],['Left shoulder · pitch',15],['Right shoulder · pitch',22]].map(([label,i])=>'<div class="spread">'+label+'<b>'+deg(s?.actual[i])+'</b></div>').join('');
  $('camStatus').textContent=online?'Live · '+cam.seconds+' s':cam.camera;$('camStatus').className=online?'liveOn':'';
@@ -124,15 +125,79 @@ function live(){
  $('record').disabled=!s||!!state.busy||pending;$('simulate').disabled=!!state.busy||pending;
  const job=state.runs.find(r=>r.id===state.busy);
  $('record').textContent=job?.source==='passive'?'Recording '+names[job.case]+'…':'Record joints · 16 s';
- $('simulate').textContent=job?.source==='simulation'?'Simulating '+names[job.case]+'…':'Simulate with SONIC';
+ $('simulate').textContent=job?.source==='simulation'?'Simulating '+names[job.case]+'…':'Start live simulation';
 }
+let experimentId='',requesting='',expectedSeq=0;
+function simFrame(id,index,seq){
+ if(index==null)return;
+ const src='track/'+id+'/'+index+'.jpg'+(index===450?'?pause='+seq:'');
+ if($('simImage').getAttribute('src')!==src)$('simImage').src=src;
+ $('simImage').hidden=false;
+}
+function experiment(){
+ const s=state.simulation;
+ if(!s&&!experimentId)return;
+ if(s&&experimentId!==s.id){
+  playing=false;experimentId=s.id;requesting='';expectedSeq=0;
+  $('simImage').hidden=true;
+  $('experiment').hidden=false;document.body.classList.add('rehearsal');
+  window.scrollTo(0,0);
+ }
+ const job=state.runs.find(r=>r.id===experimentId);
+ $('simMotion').textContent=names[job.case];
+ $('pauseSim').hidden=$('stopSim').hidden=!s;
+ $('back').hidden=!!s;
+ if(!s){
+  const stopped=job.status==='stopped';
+  $('simStatus').textContent=stopped?(job.reason==='timeout'?'Simulation timed out':'Simulation stopped')+' · Damping finished. Start a new run to repeat.':
+    job.status==='completed'?'Simulation complete · Replay saved':'Simulation interrupted · Result unconfirmed';
+  $('simClock').textContent=stopped?'Final simulated pose':'Simulation ended';
+  if(stopped)simFrame(job.id,job.final_frame);
+  return;
+ }
+ const paused=s.phase==='paused',stopping=s.command.action==='sim-stop'||s.phase==='damping';
+ const waiting=requesting||s.command.seq!==s.ack||s.ack<expectedSeq;
+ $('pauseSim').disabled=!!waiting||stopping||!['running','paused'].includes(s.phase);
+ $('pauseSim').firstElementChild.textContent=paused?'▶  RESUME':'Ⅱ  PAUSE';
+ $('pauseSim').lastElementChild.textContent=paused?'Continue simulation':'Freeze simulation';
+ $('stopSim').disabled=stopping||requesting==='sim-stop';
+ $('simStatus').textContent=s.phase==='unknown'?'Simulator status unknown':
+  s.phase==='damping'?'Tracking ended · Simulating damping…':
+  stopping||requesting==='sim-stop'?'Stop requested · Waiting for simulator':
+  s.phase==='loading'?'Loading simulator…':waiting?'Waiting for simulator…':
+  paused?'Simulation paused · Physics frozen':'Simulation running';
+ $('simClock').textContent=s.t==null?'Preparing model':s.t<0?'Warm-up · '+fmt(-s.t,1)+' s':fmt(s.t,1)+' / 16.0 s';
+ simFrame(s.id,s.frame,s.ack);
+}
+async function simCommand(action){
+ const s=state?.simulation;
+ if(!s||s.id!==experimentId)return;
+ const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),1800);
+ requesting=action;experiment();
+ try{
+  const result=await api('track',{action,id:s.id,seq:s.ack},abort.signal);
+  if(experimentId===s.id)expectedSeq=Math.max(expectedSeq,result.seq);
+ }catch(e){notice('Simulation request unconfirmed. '+e.message)}
+ finally{
+  clearTimeout(timeout);
+  if(experimentId===s.id&&requesting===action)requesting='';
+  refresh();
+ }
+}
+$('pauseSim').onclick=()=>simCommand(state.simulation.phase==='paused'?'sim-resume':'sim-pause');
+$('stopSim').onclick=()=>simCommand('sim-stop');
+$('back').onclick=()=>{
+ experimentId='';$('experiment').hidden=true;document.body.classList.remove('rehearsal');plot();
+};
 let updating=false;
 async function refresh(){
  if(updating)return;updating=true;
+ const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),1800);
  try{
-  const [next,cs]=await Promise.all([api('track/state'),api('state')]);
+  const [next,cs]=await Promise.all([api('track/state',null,abort.signal),api('state',null,abort.signal)]);
   if(next.message&&next.message!==state?.message)notice(next.message);
   cam=cs;state=next;
+  experiment();
   const key=JSON.stringify(state.runs);
   if(key!==runKey){
    if(!runKey){
@@ -142,17 +207,21 @@ async function refresh(){
    runKey=key
   }
   const done=state.runs.find(r=>r.id===wanted&&r.status!=='running');
-  if(done){wanted='';if(done.status==='completed')await choose(done.case,done);else notice(done.error||'Run interrupted.')}
+  if(done){wanted='';if(done.status==='completed')await choose(done.case,done);else if(done.status!=='stopped')notice(done.error||'Run interrupted.')}
   live()
  }catch{
+  if(experimentId){
+   $('simStatus').textContent='Connection lost · Simulation state unknown';
+   $('pauseSim').disabled=true;$('simClock').textContent='No live updates';
+  }
   $('link').textContent='Disconnected';$('link').className='';$('record').disabled=true;$('rgb').hidden=true;$('liveData').textContent='Waiting for data';$('tilt').textContent='—';cam=null
- }finally{updating=false}
+ }finally{clearTimeout(timeout);updating=false}
 }
 async function run(action){
  if(pending||state?.busy)return;
  if(action==='passive'&&!confirm('Record 16 seconds of body data for “'+names[choice]+'”? This only records angles and tilt. The lab operator is responsible for all motion.'))return;
  pending=true;live();
- try{wanted=(await api('track',{action,case:choice,permission:true})).id}
+ try{wanted=(await api('track',{action,case:choice,permission:true,interactive:action==='simulation'})).id}
  catch(e){notice(e.message)}
  finally{pending=false;refresh()}
 }
@@ -181,4 +250,9 @@ setInterval(()=>{
 setInterval(()=>{if(cam?.camera==='ssh'&&cam.fresh&&$('rgb').complete&&!document.hidden)$('rgb').src='frame?t='+Date.now()},125);
 window.addEventListener('resize',plot);
 const watch=()=>api('track',{action:'watch'}).catch(e=>notice(e.message));
-watch();refresh();setInterval(watch,6000);setInterval(refresh,400);
+watch();setInterval(watch,6000);
+async function poll(){
+ await refresh();
+ setTimeout(poll,state?.simulation?90:400);
+}
+poll();

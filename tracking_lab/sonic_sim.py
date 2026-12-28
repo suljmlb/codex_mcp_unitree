@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,8 +19,8 @@ import numpy as np
 import onnxruntime as ort
 from can_arm import ANKLES, feet
 from can_sim import Arena, arena
-from physics import NoDex3, render
-from tracking import CASES, JOINTS, write_run
+from physics import NoDex3, render, studio
+from tracking import CASES, JOINTS, csv_bytes, save, write_run
 from vision import check
 
 MODEL = "GEAR-SONIC v1.1"
@@ -152,7 +153,86 @@ class Sonic:
         return self.rest + raw * self.scale
 
 
-def simulate(tree, policy, case):
+class SimulationPanel:
+    """Pace a local MuJoCo run. Only the worker can acknowledge a transition."""
+
+    def __init__(self, folder, draw):
+        self.folder, self.draw = folder, draw
+        self.frame = None
+        self.ack = 0
+        self.deadline = time.monotonic() + 90
+        self.next_tick = time.monotonic()
+
+    def publish(self, phase, step):
+        save(
+            self.folder,
+            "live.json",
+            dict(
+                phase=phase, t=step / HZ, frame=self.frame, ack=self.ack, heartbeat=time.monotonic()
+            ),
+        )
+
+    def pace(self):
+        time.sleep(max(0, self.next_tick - time.monotonic()))
+        self.next_tick = max(self.next_tick + 1 / HZ, time.monotonic())
+
+    def advance(self, step, data):
+        while True:
+            self.pace()
+            command = json.loads((self.folder / "command.json").read_text())
+            changed = command["seq"] != self.ack
+            self.ack = command["seq"]
+            action = command["action"]
+            if action == "sim-stop" or time.monotonic() >= self.deadline:
+                self.reason = "stop" if action == "sim-stop" else "timeout"
+                self.publish("damping", step)
+                return False
+            if action == "sim-pause":
+                if changed:
+                    self.frame = 450
+                    self.draw(data, self.frame)
+                self.publish("paused", step)
+                continue
+            check(action in ("sim-start", "sim-resume"), "Unknown simulation command")
+            if changed or step % 3 == 0:
+                self.publish("running", step)
+            return True
+
+    def damp(self, a, acts, kd, step, rows):
+        # Gravity stays on. No support rig is modeled. Never resume inference here.
+        trace = []
+        for i in range(75):
+            self.pace()
+            for _ in range(10):
+                a.d.ctrl[acts] = -kd * a.d.qvel[6:]
+                mj.mj_step(a.m, a.d)
+            mj.mj_forward(a.m, a.d)
+            check(
+                not a.d.warning.number.any() and np.isfinite(a.d.qpos).all(),
+                "Unstable simulation during damping",
+            )
+            trace.append(a.d.qpos.tolist())
+            if i % 3 == 2:
+                self.frame = 500 + i // 3
+                self.draw(a.d, self.frame)
+                self.publish("damping", step)
+        save(self.folder, "damping.json", trace)
+        save(self.folder, "trace.json", rows)
+        (self.folder / "trace.csv").write_bytes(csv_bytes(rows))
+        path = self.folder / "result.json"
+        result = json.loads(path.read_text())
+        result.update(
+            status="stopped",
+            reason=self.reason,
+            samples=len(rows),
+            duration=len(rows) / HZ,
+            final_frame=self.frame,
+            damping_seconds=1.5,
+        )
+        save(self.folder, path.name, result)
+
+
+def simulate(tree, policy, case, interactive=None):
     m = arena(tree / "original", {"z": 0}, None, table=False, rehearsal=NoDex3())
     d = mj.MjData(m)
     a = SimpleNamespace(m=m, d=d)
@@ -176,6 +256,14 @@ def simulate(tree, policy, case):
     mj.mj_forward(m, d)
     d.qpos[:3] += np.array([0, 0, 0.035]) - feet(d).mean(axis=0)
     mj.mj_forward(m, d)
+    if interactive is not None:
+        with studio(a, case, interactive) as draw:
+            return track(a, policy, case, q, acts, SimulationPanel(interactive, draw))
+    return track(a, policy, case, q, acts)
+
+
+def track(a, policy, case, q, acts, panel=None):
+    m, d = a.m, a.d
     side = CASES.get(case, ("both",))[0]
     wrists = [d.body(s + "_wrist_yaw_link") for s in ("left", "right") if side in ("both", s)]
     rows, frames = [], []
@@ -183,6 +271,9 @@ def simulate(tree, policy, case):
     peak_by_joint = np.zeros(14)
     missing = unexpected = 0
     for step in range(-100, SECONDS * HZ):
+        if panel and not panel.advance(step, d):
+            panel.damp(a, acts, policy.kd, step, rows)
+            return None
         if step == 0:
             origin = feet(d).copy()
             start = np.array([w.xpos for w in wrists])
@@ -209,6 +300,9 @@ def simulate(tree, policy, case):
             f"Simulation lost balance at {step / HZ:.2f} s, tilt {tilt:.2f}",
         )
         if step < 0:
+            if panel and step % 3 == 0:
+                panel.frame = 400 + (step + 100) // 3
+                panel.draw(d, panel.frame)
             continue
         drift = np.linalg.norm((feet(d) - origin)[:, :2], axis=1).max()
         delta = (np.array([w.xpos for w in wrists]) - start).mean(axis=0)
@@ -226,6 +320,9 @@ def simulate(tree, policy, case):
             )
         )
         if step % 3 == 0:
+            if panel:
+                panel.frame = len(frames)
+                panel.draw(d, panel.frame)
             frames.append(d.qpos.copy())
     peak_i = int(peak_by_joint.argmax())
     return (
@@ -245,7 +342,8 @@ def simulate(tree, policy, case):
 
 
 def main():
-    tree, case, folder, revision = sys.argv[1:]
+    tree, case, folder, revision, *options = sys.argv[1:]
+    check(options in ([], ["--interactive"]), "Unknown simulation option")
     tree = Path(tree)
     folder = Path(folder)
     check(
@@ -258,8 +356,12 @@ def main():
         )
     )
     policy = Sonic(deploy)
-    a, rows, frames, stats = simulate(tree, policy, case)
-    render(a, case, frames, folder)
+    result = simulate(tree, policy, case, folder if options else None)
+    if result is None:
+        return
+    a, rows, frames, stats = result
+    if not options:
+        render(a, case, frames, folder)
     write_run(
         folder,
         case,

@@ -15,7 +15,20 @@
 <main class="wrap" id="trials">
 <div class="spread intro"><div><h1>Stationary whole-body tracking</h1>
 <p id="subtitle">GEAR-SONIC v1.1 · 29 joints · Simulation only</p></div>
-<button class="btn main" id="simulate" disabled>Simulate with SONIC</button></div>
+<button class="btn main" id="simulate" disabled>Start live simulation</button></div>
+<section id="experiment" class="panel" hidden aria-label="Live simulation only">
+<div class="simbar">
+<div class="simlabel"><strong>SIMULATION ONLY</strong><h2 id="simMotion"></h2>
+<div id="simStatus" role="status">Loading simulator…</div></div>
+<button id="pauseSim" disabled><b>Ⅱ &nbsp; PAUSE</b><span>Freeze simulation</span></button>
+<button id="stopSim" disabled><b>■ &nbsp; STOP</b><span>Damp simulation</span></button>
+<button id="back" class="btn" hidden>Back to trials</button>
+</div>
+<div class="simwarn">These buttons cannot stop or hold the physical G1. The operator at the crane must use the independent stop.</div>
+<div class="screen"><img id="simImage" alt="Live MuJoCo simulation" hidden>
+<span id="simClock"></span></div>
+<p class="simnote">Pause freezes simulation time. Stop ends this run with damping only. The model can collapse under gravity. No crane is modeled. The simulation ends after 90 seconds including pauses.</p>
+</section>
 <div class="grid">
 <aside><h3>Motion trials</h3><div id="motions"></div>
 <section class="panel asideInfo"><b id="timing">16-second sequence</b>
@@ -32,7 +45,7 @@
 <div class="spread liveHead"><h3>Live body state</h3><small id="tilt">—</small></div>
 <div id="liveData"></div>
 <button class="btn" id="record" disabled>Record joints · 16 s</button>
-<p class="fine">Read-only telemetry. Physical control is disabled. A validated controller profile for this G1 without hands is still required.</p>
+<p class="fine physical"><b>Physical G1 · observation only</b><br>This page cannot stop or freeze the robot. The operator at the crane must use the independent stop.</p>
 </aside>
 </div>
 <section class="panel plot"><div class="spread"><h2>Joint angles</h2><select aria-label="Joint" id="joint"></select></div>

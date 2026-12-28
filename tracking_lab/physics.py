@@ -3,6 +3,7 @@
 import json
 import math
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -109,7 +110,8 @@ def run(a, case):
     return rows, frames
 
 
-def render(a, case, frames, output):
+@contextmanager
+def studio(a, case, output):
     side, kind = CASES[case]
     camera = mj.MjvCamera()
     mj.mjv_defaultCamera(camera)
@@ -141,10 +143,9 @@ def render(a, case, frames, output):
         else:
             geom.rgba[:] = [0.14, 0.17, 0.25, 1]
     with mj.Renderer(a.m, height=480, width=640) as renderer:
-        for index, pose in enumerate(frames):
-            a.d.qpos[:] = pose
-            mj.mj_forward(a.m, a.d)
-            renderer.update_scene(a.d, camera=camera, scene_option=opt)
+
+        def draw(data, index):
+            renderer.update_scene(data, camera=camera, scene_option=opt)
             scene = renderer.scene
             mj.mjv_initGeom(
                 scene.geoms[scene.ngeom],
@@ -177,6 +178,16 @@ def render(a, case, frames, output):
                 ),
                 "Cannot write simulation image",
             )
+
+        yield draw
+
+
+def render(a, case, frames, output):
+    with studio(a, case, output) as draw:
+        for index, pose in enumerate(frames):
+            a.d.qpos[:] = pose
+            mj.mj_forward(a.m, a.d)
+            draw(a.d, index)
 
 
 def simulate(tree, case, output, revision):

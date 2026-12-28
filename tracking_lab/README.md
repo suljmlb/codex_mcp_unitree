@@ -9,7 +9,7 @@ a robot mode. With no telemetry you can still run the simulations.
 ## GEAR-SONIC v1.1 · simulation only
 
 - Choose **Raise left arm**, **Raise right arm** or **Both arms forward** and
-  select **Simulate with SONIC**. Left and right are robot-relative. Each
+  select **Start live simulation**. Left and right are robot-relative. Each
   trial requests a partial 20° shoulder excursion with bent elbows. After
   two seconds at rest, the reference takes five seconds to reach, holds for
   two seconds, returns over five seconds and settles for two. The reference
@@ -24,6 +24,32 @@ a robot mode. With no telemetry you can still run the simulations.
   different references, amplitudes and scoring targets. Their errors are
   unsuitable for a direct controller comparison. See the earlier
   [offline replay](../results/2026-12-28/README.md).
+
+## Rehearsing Pause and Stop
+
+The simulation has its own view. The controls apply only to that running
+MuJoCo session. The web server rejects these requests for physical
+recordings, replays and other run IDs. The physical G1 remains read-only.
+The operator at the crane retains the independent stop.
+
+- **Pause** freezes simulated time, including physics, policy inference
+  and the motion reference. **Resume** continues the same virtual trial.
+  Pausing reference playback on a balancing robot cannot guarantee this.
+- **Stop** takes precedence during loading, running or pause. It ends
+  tracking and simulates 1.5 seconds of velocity damping using the model's
+  existing damping coefficients. The unsupported simulated body can fall.
+  The run cannot resume. The partial trace and damping poses remain local
+  and the run receives no completion score.
+- The simulator acknowledges changes independently of the request.
+  If status is unknown, the browser cannot confirm the transition.
+  Closing the page does not stop a run. A 90-second worker limit including
+  pauses ends tracking with the same simulated damping sequence.
+
+No deployable G1 damping or hold behavior has been validated here.
+Before any physical integration the lab must validate the exact controller,
+gains, firmware and payload, including support and recovery, loss of the
+observer connection, stop authority and independently verified mode feedback.
+See the [operator checks](../monday/TASKS.md#operator-checks).
 
 ## Passive observation
 

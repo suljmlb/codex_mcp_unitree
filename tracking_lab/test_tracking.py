@@ -2,6 +2,7 @@
 
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,12 +44,66 @@ class Tests(unittest.TestCase):
     def test_block_invalid_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
             lab = dashboard.Tracker(SimpleNamespace(host=None), "test", Path(tmp))
-            for action in ("watch", "passive", "move", "activate"):
+            for action in (
+                "watch",
+                "passive",
+                "move",
+                "activate",
+                "sim-stop",
+                "sim-pause",
+                "sim-resume",
+            ):
                 with self.assertRaises(RuntimeError):
                     lab.action(dict(action=action, case="forward", permission=True))
             with self.assertRaises(RuntimeError):
                 lab.read("../trace.csv")
             self.assertEqual(lab.runs, {})
+
+    def test_controls_bound_to_current_simulation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = dashboard.Tracker(SimpleNamespace(), "test", Path(tmp))
+            lab.busy = "this-run"
+            lab.runs[lab.busy] = dict(source="passive")
+            for action in ("sim-stop", "sim-pause", "sim-resume"):
+                with self.assertRaises(RuntimeError):
+                    lab.action(dict(id=lab.busy, action=action, seq=0))
+            folder = lab.root / lab.busy
+            folder.mkdir()
+            lab.runs[lab.busy] = dict(source="simulation", interactive=True)
+            tracking.save(folder, "command.json", dict(seq=0, action="sim-start"))
+
+            def command(action, seq=0):
+                return lab.action(dict(id=lab.busy, action=action, seq=seq))
+
+            def report(phase, ack, age=0):
+                tracking.save(
+                    folder,
+                    "live.json",
+                    dict(phase=phase, ack=ack, heartbeat=time.monotonic() - age),
+                )
+
+            with self.assertRaises(RuntimeError):
+                lab.action(dict(id="older-run", action="sim-stop"))
+            report("running", 0, age=3)
+            self.assertEqual(lab.progress()["phase"], "unknown")
+            with self.assertRaises(RuntimeError):
+                command("sim-pause")
+            report("running", 0)
+            self.assertEqual(command("sim-pause")["seq"], 1)
+            self.assertEqual(lab.progress()["phase"], "running")
+            with self.assertRaises(RuntimeError):
+                command("sim-resume", 1)
+            report("paused", 1)
+            with self.assertRaises(RuntimeError):
+                command("sim-resume", 0)
+            self.assertEqual(command("sim-resume", 1)["seq"], 2)
+            # Stop overrides an in-flight resume, and is terminal even with stale feedback.
+            stop = command("sim-stop")
+            self.assertEqual(stop["seq"], 3)
+            self.assertEqual(stop, command("sim-stop"))
+            report("paused", 3)
+            with self.assertRaises(RuntimeError):
+                command("sim-resume", 3)
 
     def test_preserve_failure(self):
         with (

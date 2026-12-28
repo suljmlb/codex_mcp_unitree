@@ -29,3 +29,37 @@
 #history{margin-top:14px}.run{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;text-align:left;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}.run:hover{background:#f1f3ff}.run:last-child{border:0}
 @media(max-width:1050px){.grid{grid-template-columns:1.55fr 1fr}.grid>aside:first-child{grid-column:1/-1}.asideInfo{display:none}#motions{grid-template-columns:repeat(3,1fr);margin-bottom:0}.motion img{width:26%}}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.tools{gap:5px}.lock{display:none}.bar{height:auto}.brand{font-size:16px}#motions{gap:5px}.motion{display:block;padding:8px;font-size:13px}.motion img{width:100%;aspect-ratio:1.32}.motion small,.code{display:none}.run{grid-template-columns:1fr 1fr;font-size:13px}.plot .spread{align-items:start;flex-wrap:wrap;gap:8px}#metrics{gap:6px}#metrics b{font-size:18px}#metrics small{font-size:12px}.grid h2{font-size:18px}}
+
+/* The interactive simulator has its own view, separate from G1 telemetry. */
+.physical,.simwarn{background:#fff2dc;color:#713f0c;border-radius:9px;padding:10px 14px}
+.live .physical{color:#713f0c}
+body.rehearsal main.wrap> :not(#experiment),body.rehearsal header nav,body.rehearsal .tools{display:none}
+body.rehearsal main.wrap{padding-top:12px}
+#experiment{overflow:visible}
+.simbar{display:grid;align-items:stretch;grid-template-columns:1fr minmax(185px,21%) minmax(235px,30%);gap:14px;padding:16px;position:sticky;top:0;background:white;border-radius:16px;z-index:2}
+.simlabel strong{font-size:13px;letter-spacing:1.4px;color:var(--accent)}
+.simlabel h2{font-size:22px}
+#simStatus{color:#3d4962;font-weight:700}
+.simbar button:not(.btn){border-radius:12px;display:grid;align-content:center;justify-items:center;line-height:1.3;padding:10px 4px;min-height:90px;touch-action:manipulation}
+.simbar b{font-size:24px;font-weight:900}
+.simbar span{font-size:14px;font-weight:bold}
+#stopSim{background:#cf1025;color:white;box-shadow:inset 0 -4px #95071e}
+#stopSim b{font-size:32px}
+#stopSim:enabled:hover{background:#b40920}
+#pauseSim{background:#ffd469;color:#422700;box-shadow:inset 0 -4px #d99416}
+#pauseSim:enabled:hover{background:#ffc343}
+.simbar button:active:enabled{transform:translateY(2px)}
+.simwarn{margin:0 16px 14px;text-align:center;font-weight:700}
+.screen{position:relative;display:grid;place-items:center;background:#172138;height:clamp(270px,54vh,650px)}
+.screen img{position:absolute;width:100%;height:100%;object-fit:contain}
+#simClock{position:absolute;top:14px;left:14px;background:#10192bdd;color:white;padding:6px 12px;border-radius:7px;font-variant-numeric:tabular-nums}
+.simnote{padding:14px 18px;color:#47526d;text-align:center}
+#back{grid-column:3;align-self:center}
+@media(max-width:760px){
+.simbar{grid-template-columns:1fr 1.2fr;padding:10px;gap:8px}
+.simlabel{grid-column:1/-1}.simlabel h2{font-size:18px}
+.simbar b,#stopSim b{font-size:21px}.simbar span{font-size:12px}
+.simbar button:not(.btn){min-height:74px}
+.simwarn{font-size:13px;margin:0 10px 10px}
+#back{grid-column:1/-1}.simnote{font-size:14px}
+}

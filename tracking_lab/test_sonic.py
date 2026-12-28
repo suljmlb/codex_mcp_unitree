@@ -1,5 +1,6 @@
 """Disconnected checks in the private MuJoCo Python. No ONNX weights required."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
-from sonic_sim import HZ, SECONDS, Sonic, reference, verified
+from sonic_sim import HZ, SECONDS, SimulationPanel, Sonic, reference, verified
+from tracking import save
 
 
 class Fixture:
@@ -21,6 +23,34 @@ class Fixture:
 
 
 class Tests(unittest.TestCase):
+    def test_pause_and_stop_do_not_advance_physics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            draws = []
+            panel = SimulationPanel(folder, lambda data, index: draws.append(index))
+            save(folder, "command.json", dict(action="sim-pause", seq=1))
+
+            def tick():
+                if draws:
+                    live = json.loads((folder / "live.json").read_text())
+                    self.assertEqual((live["phase"], live["t"], live["ack"]), ("paused", 2, 1))
+                    save(folder, "command.json", dict(action="sim-stop", seq=2))
+
+            panel.pace = tick
+            self.assertFalse(panel.advance(100, None))
+            self.assertEqual(draws, [450])
+            self.assertEqual(panel.reason, "stop")
+            self.assertEqual(json.loads((folder / "live.json").read_text())["phase"], "damping")
+
+    def test_timeout_ends_a_paused_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            panel = SimulationPanel(folder, None)
+            panel.deadline = 0
+            save(folder, "command.json", dict(action="sim-pause", seq=1))
+            self.assertFalse(panel.advance(0, None))
+            self.assertEqual(panel.reason, "timeout")
+
     def test_reference_bounds(self):
         for case, indices, signs in [
             ("left", [16], [1]),

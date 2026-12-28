@@ -89,9 +89,46 @@ class Tracker:
 
     def close(self):
         self.quit.set()
+        with self.lock:
+            if self.busy and self.runs[self.busy].get("interactive"):
+                self.control({"id": self.busy, "action": "sim-stop"})
         for thread in (self.reader, self.job):
             if thread:
                 thread.join(3)
+
+    def progress(self):
+        if not self.busy:
+            return None
+        run = self.runs[self.busy]
+        if run["source"] != "simulation" or not run.get("interactive"):
+            return None
+        folder = self.root / self.busy
+        command = json.loads((folder / "command.json").read_text())
+        path = folder / "live.json"
+        live = json.loads(path.read_text()) if path.exists() else {"phase": "loading"}
+        if "heartbeat" in live and time.monotonic() - live["heartbeat"] > 1:
+            live["phase"] = "unknown"
+        return dict(id=self.busy, command=command, **live)
+
+    def control(self, req):
+        live = self.progress()
+        check(live and live["id"] == req.get("id"), "No matching interactive simulation.")
+        command = live["command"]
+        action = req["action"]
+        if action == "sim-stop":
+            if command["action"] == action:
+                return command
+        else:
+            expected = "running" if action == "sim-pause" else "paused"
+            check(
+                live["phase"] == expected
+                and command["action"] != "sim-stop"
+                and req.get("seq") == live.get("ack") == command["seq"],
+                "Simulation state changed. Check the current status.",
+            )
+        command = dict(action=action, seq=command["seq"] + 1)
+        save(self.root / self.busy, "command.json", command)
+        return command
 
     def read(self, path):
         if path == "state":
@@ -101,6 +138,7 @@ class Tracker:
                     sample=self.fresh(),
                     message=self.message,
                     busy=self.busy,
+                    simulation=self.progress(),
                     joints=JOINTS,
                     runs=list(self.runs.values())[::-1],
                 ), "application/json"
@@ -115,6 +153,8 @@ class Tracker:
     def action(self, req):
         with self.lock:
             action = req.get("action")
+            if action in ("sim-stop", "sim-pause", "sim-resume"):
+                return self.control(req)
             if action == "watch":
                 check(
                     self.camera.host and not os.getenv("CYCLONEDDS_URI"),
@@ -156,6 +196,9 @@ class Tracker:
             )
             if action == "simulation":
                 row.update(controller="GEAR-SONIC v1.1")
+                if req.get("interactive") is True:
+                    row.update(interactive=True)
+                    save(folder, "command.json", dict(seq=0, action="sim-start"))
             save(folder, "result.json", row)
             self.busy = uid
             self.runs[uid] = row
@@ -177,6 +220,8 @@ class Tracker:
                     folder,
                     row["revision"],
                 ]
+                if row.get("interactive"):
+                    args.append("--interactive")
                 with (folder / "simulation.log").open("wb") as log:
                     subprocess.run(
                         **worker(args),
